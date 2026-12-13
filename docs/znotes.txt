@@ -1,0 +1,495 @@
+
+When using {$define romoff}
+[$0200 - $097F] -> ⚠️ RISKY (Former OS / Buffers - Avoid unless resetting is completely ruled out)
+[$0980 - $CFFF] -> ✅ 100% SAFE USER SPACE (Code, Data, Graphics)
+[$D000 - $D7FF] -> 🚫 HARDWARE CHIPS (GTIA, ANTIC, POKEY - No RAM here)
+[$D800 - $FFF9] -> ✅ 100% SAFE USER SPACE (Reclaimed Upper RAM - 10,234 bytes)
+[$FFFA - $FFFF] -> 🚫 CPU VECTORS (Managed by Compiler)
+
+Upper address range
+$C000–$CFFF	4,096	4 KB	Available RAM
+$D000–$D7FF	2,048	2 KB	Hardware/I/O—unavailable
+$D800–$FFF9	10,234	≈9.994 KB	Available RAM
+$FFFA–$FFFB	2	—	ROMOFF NMI vector—reserved
+$FFFC–$FFFD	2	—	Reset vector—keep reserved
+$FFFE–$FFFF	2	—	ROMOFF IRQ vector—reserved
+Total available	14,330	≈13.994 KB	With ROMOFF and NOROMFONT
+
+
+ATARI 65XE FREE RAM GRID (BASIC OFF)
+================================================================================
+Page (Dec)   Page (Hex)   Address Range     Free Memory   Notes / Best Use Case
+--------------------------------------------------------------------------------
+Page 0       $00          $0080 - $00FF     128 Bytes     Upper half only. High-speed 6502 pointers.
+Page 4       $04          $0400 - $04FF     256 Bytes     Conditional. Free if no Disk Drive (DOS) used.
+Page 5       $05          $0500 - $05FF     256 Bytes     Conditional. Free if no Disk Drive (DOS) used.
+Page 6       $06          $0600 - $06FF     256 Bytes     100% Safe Sandbox. Never touched by system OS.
+Pages 7-191  $07-$BF      $0700 - $BFFF     46,336 Bytes  Main Continuous Canvas for code & graphics.
+--------------------------------------------------------------------------------
+================================================================================
+
+ATARI 65XE FREE RAM GRID (BASIC OFF) - EXPANDED 4K BLOCKS
+================================================================================
+Page (Dec)   Page (Hex)   Address Range     Free Memory   Notes / Block Content
+--------------------------------------------------------------------------------
+Page 0       $00          $0080 - $00FF     128 Bytes     Upper half only. High-speed 6502 pointers.
+Page 4       $04          $0400 - $04FF     256 Bytes     Conditional. Free if no Disk Drive (DOS) used.
+Page 5       $05          $0500 - $05FF     256 Bytes     Conditional. Free if no Disk Drive (DOS) used.
+Page 6       $06          $0600 - $06FF     256 Bytes     100% Safe Sandbox. Never touched by system OS.
+Pages 7-15   $07-$0F      $0700 - $0FFF     2,304 Bytes   Block 0 (Partial: Starts after Page 6)
+Pages 16-31  $10-$1F      $1000 - $1FFF     4,096 Bytes   Block 1 (Full 4K)
+Pages 32-47  $20-$2F      $2000 - $2FFF     4,096 Bytes   Block 2 (Full 4K) 
+Pages 48-63  $30-$3F      $3000 - $3FFF     4,096 Bytes   Block 3 (Full 4K) <-- MAD PASCAL CODE STARTS HERE
+Pages 64-79  $40-$4F      $4000 - $4FFF     4,096 Bytes   Block 4 (Full 4K)
+Pages 80-95  $50-$5F      $5000 - $5FFF     4,096 Bytes   Block 5 (Full 4K)
+Pages 96-111 $60-$6F      $6000 - $6FFF     4,096 Bytes   Block 6 (Full 4K)
+Pages 112-127 $70-$7F     $7000 - $7FFF     4,096 Bytes   Block 7 (Full 4K)
+Pages 128-143 $80-$8F     $8000 - $8FFF     4,096 Bytes   Block 8 (Full 4K)
+Pages 144-159 $90-$9F     $9000 - $9FFF     4,096 Bytes   Block 9 (Full 4K)
+Pages 160-175 $A0-$AF     $A000 - $AFFF     4,096 Bytes   Block 10 (Full 4K - Released BASIC ROM RAM)
+Pages 176-191 $B0-$BF     $B000 - $BFFF     4,096 Bytes   Block 11 (Full 4K - Top claimed by Screen Display)
+--------------------------------------------------------------------------------
+
+TOTAL AVAILABLE WORKSPACE:
+* Total in Pages 7-191 Canvas:      46,336 Bytes (181.0 Pages)
+* Total Free System Memory (Max):   47,232 Bytes (184.5 Pages)
+================================================================================
+
+
+| [24 Scanline Top Padding Gap] (No graphics render here)    |
+|===========================================================| <- Line Y = 0
+|                                                           |
+|                     BAND 0 (TOP ZONE)                     |
+|                   Visual Scanlines 0 to 63                |
+|                                                           |
+|-----------------------------------------------------------| <- Line Y = 64 (DLI 1 at $A075)
+|                                                           |
+|                   BAND 1 (MIDDLE ZONE)                    |
+|                  Visual Scanlines 64 to 127               |
+|                                                           |
+|-----------------------------------------------------------| <- Line Y = 128 (DLI 2 at $A0BD)
+|                                                           |
+|                   BAND 2 (BOTTOM ZONE)                    |
+|                 Visual Scanlines 128 to 191               |
+|                                                           |
++===========================================================+ <- End of Viewport
+
+
+
+Memory map
+Atari 8-Bit - Mad Pascal
+* The compiler uses the zero page in the range $0080 .. $00D7
+* When using additional memory, the bank code array for PORTB is placed from $0101 ... $0140
+* An additional 256 byte memory buffer used for string operations is located from $0400 ... $04FF
+
+STACKORIGIN
+STATICDATA
+RUNTIME LIBRARY
+UNIT INITIALIZATIONS
+MAIN PROGRAM
+.LOCAL MAIN (all procedures / functions)
+.LOCAL @DEFINES
+.LOCAL @RESOURCE
+DATAORIGIN
+PROGRAMSTACK
+
+
+FREE RAM:
+Page 0 = $D8 - $FF
+
+
+
+
+                    for line := 0 to (ROBOT_HEIGHT-1) do
+                    begin
+                        // Blit 3 bytes using fast direct indexing
+                        screenPtr[0] := spritePtr[0];
+                        screenPtr[1] := spritePtr[1];
+                        screenPtr[2] := spritePtr[2];
+
+                        asm {
+                            clc
+                            lda spritePtr
+                            adc #3
+                            sta spritePtr
+                            bcc skip_inc_sprite
+                            inc spritePtr+1
+                        skip_inc_sprite:
+                            clc
+                            lda screenPtr
+                            adc #40
+                            sta screenPtr
+                            bcc skip_inc_screen
+                            inc screenPtr+1
+                        skip_inc_screen:
+                        };
+                    end;
+
+
+
+
+
+
+
+{------------------------------------------------------------------------------
+    DrawHorizontalBars
+
+    Draws the top and bottom horizontal maze walls, leaving a centered opening 
+    for the player move between rooms. 
+    
+    Wall Layout:
+      Bytes  0-15 : Solid left wall
+      Byte     16 : Left edge of opening (2 wall pixels)
+      Bytes 17-22 : Open passage
+      Byte     23 : Right edge of opening (2 wall pixels)
+      Bytes 24-39 : Solid right wall
+
+    Uses ScreenRowAddresses[] to locate each screen row directly.
+
+    ANTIC Mode E uses 2 bits per pixel (4 pixels per byte).
+    The $F0 and $0F masks create half-byte wall edges.
+------------------------------------------------------------------------------}
+procedure DrawHorizontalBars_OLD;
+var
+  i, mask_l, mask_r : byte;
+  line_ptr          : PByte;
+begin
+  // Create the left and right edge masks for the center opening
+  mask_l := MAZE_WALL_COLOR and $F0; 
+  mask_r := MAZE_WALL_COLOR and $0F;
+  
+  // Draw the 4 rows that make up the top and bottom walls
+  for i := 0 to MAZE_WALL_HEIGHT - 1 do
+  begin  
+    // ---------------------------------------------------------
+    // TOP WALL
+    // ---------------------------------------------------------
+    
+    // Get the screen address for the current top wall row
+    line_ptr := pointer(ScreenRowAddresses[i]);   
+    
+    // Draw solid wall sections on both sides of the opening
+    FillByte(pointer(line_ptr), 16, MAZE_WALL_COLOR);
+    FillByte(pointer(line_ptr + 24), 16, MAZE_WALL_COLOR);  
+
+    // Draw the left and right edges of the center opening      
+    line_ptr[16] := mask_l;
+    line_ptr[23] := mask_r;
+    
+    // ---------------------------------------------------------
+    // BOTTOM WALL
+    // ---------------------------------------------------------
+    
+    // Get the screen address for the current bottom wall row
+    line_ptr := pointer(ScreenRowAddresses[BTM_Y1 + i]);
+
+    // Draw solid wall sections on both sides of the opening
+    FillByte(pointer(line_ptr), 16, MAZE_WALL_COLOR);
+    FillByte(pointer(line_ptr + 24), 16, MAZE_WALL_COLOR);
+
+    // Draw the left and right edges of the center opening
+    line_ptr[16] := mask_l;
+    line_ptr[23] := mask_r;    
+  end;
+end;
+
+{------------------------------------------------------------------------------
+    DrawVerticalSidebars
+
+    Draws the left and right vertical maze walls in the upper and lower
+    sides of the room, leaving openings along the middle of each side.
+
+    Each vertical wall occupies half a screen byte (2 pixels).
+
+    Wall Layout:
+      Byte  0 : Left wall (upper 4 bits)
+      Byte 39 : Right wall (lower 4 bits)
+
+    Vertical Sections:
+      Top    : TOP_Y2 + 1 through TOP_Y2 + 57
+      Bottom : BTM_Y1 - 57 through BTM_Y1 - 1
+
+    Uses ScreenRowAddresses[] to locate each screen row directly.
+
+    ANTIC Mode E uses 2 bits per pixel (4 pixels per byte).
+    The $F0 and $0F masks preserve the other half of each byte.
+------------------------------------------------------------------------------}
+procedure DrawVerticalSidebars_OLD;
+var
+  y: byte;
+  row_ptr: PByte;
+  top_start_y, btm_start_y: byte;
+  mask_l, mask_r: byte;
+begin
+
+  // Create masks for the left and right vertical walls
+  mask_l := MAZE_WALL_COLOR and $F0; 
+  mask_r := MAZE_WALL_COLOR and $0F;
+
+  // Calculate the starting rows for the upper and lower wall sections
+  top_start_y := TOP_Y2 + 1;
+  btm_start_y := BTM_Y1 - 57;
+  
+  // Draw top rows of vertical walls on each side of the maze 
+  for y := 0 to 56 do
+  begin
+    // ---------------------------------------------------------
+    // TOP VERTICAL WALLS
+    // ---------------------------------------------------------
+
+    // Get the screen address for the current upper wall row
+    row_ptr := pointer(ScreenRowAddresses[top_start_y + y]);
+
+    // Draw left and right walls while preserving adjacent pixels
+    row_ptr[0]  := (row_ptr[0]  and $0F) or mask_l;
+    row_ptr[39] := (row_ptr[39] and $F0) or mask_r;
+      
+    // ---------------------------------------------------------
+    // BOTTOM VERTICAL WALLS
+    // ---------------------------------------------------------
+    
+    // Get the screen address for the current lower wall row
+    row_ptr := pointer(ScreenRowAddresses[btm_start_y + y]);
+
+    // Draw left and right walls while preserving adjacent pixels
+    row_ptr[0]  := (row_ptr[0]  and $0F) or mask_l;
+    row_ptr[39] := (row_ptr[39] and $F0) or mask_r;
+  end;
+end;
+
+{------------------------------------------------------------------------------
+    DrawPillars
+
+    Draws two horizontal rows of four vertical pillars inside the maze.
+
+    Pillar Positions:
+      Byte  8 : Left half of byte (2 pixels)
+      Byte 16 : Left half of byte (2 pixels)
+      Byte 23 : Right half of byte (2 pixels)
+      Byte 31 : Right half of byte (2 pixels)
+
+    Pillar Rows:
+      Row 1 : Starts at P_ROW1_Y
+      Row 2 : Starts at P_ROW2_Y
+
+    Uses ScreenRowAddresses[] to locate each screen row directly.
+
+    ANTIC Mode E uses 2 bits per pixel (4 pixels per byte).
+    The $F0 and $0F masks create 2-pixel-wide pillars.
+------------------------------------------------------------------------------}
+procedure DrawPillars_OLD;
+var
+  y: byte;
+  row_ptr: PByte;
+  mask_l, mask_r: byte;
+begin
+  // Create masks for the left and right halves of each pillar byte
+  mask_l := MAZE_PILLAR_COLOR and $F0;
+  mask_r := MAZE_PILLAR_COLOR and $0F;
+
+  // Draw each scanline of the two pillar rows
+  for y := 0 to MAZE_WALL_HEIGHT - 1 do
+  begin
+    // ---------------------------------------------------------
+    // FIRST ROW OF PILLARS
+    // ---------------------------------------------------------
+
+    // Get the screen address for the current scanline
+    row_ptr := pointer(ScreenRowAddresses[P_ROW1_Y + y]);
+
+    // Draw four 2-pixel-wide pillars
+    row_ptr[8]  := mask_l;
+    row_ptr[16] := mask_l;
+    row_ptr[23] := mask_r;
+    row_ptr[31] := mask_r;
+
+    // ---------------------------------------------------------
+    // SECOND ROW OF PILLARS
+    // ---------------------------------------------------------
+
+    // Get the screen address for the current scanline
+    row_ptr := pointer(ScreenRowAddresses[P_ROW2_Y + y]);
+
+    // Draw four 2-pixel-wide pillars
+    row_ptr[8]  := mask_l;
+    row_ptr[16] := mask_l;
+    row_ptr[23] := mask_r;
+    row_ptr[31] := mask_r;
+  end;
+end;
+
+{------------------------------------------------------------------------------
+    DrawPathFromPillar
+
+    Draws a maze wall extending from one of the eight interior pillars
+    in the specified direction.
+
+    Pillars 1-4 belong to the upper row.
+    Pillars 5-8 belong to the lower row.
+
+    Directions:
+      North : Connect pillar toward the upper wall or pillar row
+      South : Connect pillar toward the lower wall or pillar row
+      East  : Connect pillar toward the next pillar or right wall
+      West  : Connect pillar toward the previous pillar or left wall
+------------------------------------------------------------------------------}
+procedure DrawPathFromPillar_OLD(pillarNum: byte; dir: TDirection);
+var
+  startY, endY: byte;
+  startByte, endByte, fillCount: byte;
+  y, h: byte;
+  row_ptr: PByte;
+  v_mask, edge_start, edge_end: byte;
+  pillar: byte;
+begin
+  // Validate pillar number
+  if (pillarNum < 1) or (pillarNum > 8) then Exit;
+
+  // Convert pillar number to position within its row (1-4)
+  pillar := ((pillarNum - 1) mod 4) + 1;
+
+  // Determine which row contains the pillar
+  if pillarNum <= 4 then
+    startY := P_ROW1_Y
+  else
+    startY := P_ROW2_Y;
+
+  // Determine the pillar's screen byte and pixel mask
+  case pillar of
+    1: begin startByte := 8;  v_mask := $F0; end;
+    2: begin startByte := 16; v_mask := $F0; end;
+    3: begin startByte := 23; v_mask := $0F; end;
+    4: begin startByte := 31; v_mask := $0F; end;
+  end;
+
+  case dir of
+
+    // ---------------------------------------------------------
+    // NORTH / SOUTH - Vertical paths
+    // ---------------------------------------------------------
+    dirNorth, dirSouth:
+    begin
+      if dir = dirNorth then
+      begin
+        // Determine where the north path begins
+        if pillarNum > 4 then
+          endY := P_ROW1_Y + MAZE_WALL_HEIGHT
+        else
+          endY := TOP_Y2 + 1;
+
+        // Start drawing from the upper connection toward the pillar
+        row_ptr := pointer(ScreenRowAddresses[endY]);
+
+        fillCount := startY - endY;
+      end
+      else
+      begin
+        // Determine where the south path ends
+        if pillarNum <= 4 then
+          endY := P_ROW2_Y - 1
+        else
+          endY := BTM_Y1 - 1;
+
+        // Start drawing immediately below the pillar
+        row_ptr := pointer(ScreenRowAddresses[startY + MAZE_WALL_HEIGHT]);
+
+        fillCount := endY - (startY + MAZE_WALL_HEIGHT) + 1;
+      end;
+
+      // Draw the vertical wall one scanline at a time
+      for y := 1 to fillCount do
+      begin
+        row_ptr[startByte] := v_mask;
+        inc(row_ptr, 40);
+      end;
+    end;
+
+    // ---------------------------------------------------------
+    // EAST - Horizontal paths
+    // ---------------------------------------------------------
+    dirEast:
+    begin
+      // Determine the destination and edge masks
+      case pillar of
+        1: begin endByte := 16; edge_start := $0F; edge_end := $00; end;
+        2: begin endByte := 23; edge_start := $0F; edge_end := $F0; end;
+        3: begin endByte := 31; edge_start := $00; edge_end := $F0; end;
+        4: begin endByte := 39; edge_start := $00; edge_end := $00; end;
+      end;
+
+      fillCount := endByte - startByte;
+
+      // Get the first scanline of the pillar
+      row_ptr := pointer(ScreenRowAddresses[startY]);
+
+      for h := 0 to MAZE_WALL_HEIGHT - 1 do
+      begin
+        // Extend the starting pillar toward the right
+        if edge_start <> 0 then
+          row_ptr[startByte] := row_ptr[startByte] or edge_start;
+
+        // Fill the horizontal wall between pillars
+        if pillar = 3 then
+          FillByte(pointer(row_ptr + 24), 7, MAZE_COLOR)
+        else if fillCount > 1 then
+          FillByte(pointer(row_ptr + startByte + 1),
+                   fillCount - 1, MAZE_COLOR);
+
+        // Connect to the destination pillar or right wall
+        if pillar = 4 then
+          row_ptr[39] := row_ptr[39] or $F0
+        else if edge_end <> 0 then
+          row_ptr[endByte] := row_ptr[endByte] or edge_end;
+
+        // Advance to the next scanline
+        inc(row_ptr, 40);
+      end;
+    end;
+
+    // ---------------------------------------------------------
+    // WEST - Horizontal paths
+    // ---------------------------------------------------------
+    dirWest:
+    begin
+      // Determine the starting and ending screen bytes
+      case pillar of
+        1: begin startByte := 0;  endByte := 8;  edge_start := $0F; end;
+        2: begin startByte := 8;  endByte := 16; edge_start := $0F; end;
+        3: begin startByte := 16; endByte := 23; edge_start := $0F; end;
+        4: begin startByte := 23; endByte := 31; edge_start := $0F; end;
+      end;
+
+      fillCount := endByte - startByte;
+
+      // Get the first scanline of the pillar
+      row_ptr := pointer(ScreenRowAddresses[startY]);
+
+      for h := 0 to MAZE_WALL_HEIGHT - 1 do
+      begin
+        // Connect the wall to the left-side destination
+        case pillar of
+          1: row_ptr[0] := (row_ptr[0] and $F0) or edge_start;
+          2: row_ptr[8] := row_ptr[8] or $0F;
+          3: row_ptr[16] := row_ptr[16] or $0F;
+          4: row_ptr[24] := $FF;
+        end;
+
+        // Fill the horizontal wall between pillars
+        if pillar = 4 then
+          FillByte(pointer(row_ptr + 24), 7, MAZE_COLOR)
+        else if fillCount > 1 then
+          FillByte(pointer(row_ptr + startByte + 1),
+                   fillCount - 1, MAZE_COLOR);
+
+        // Connect to the originating pillar
+        if pillar >= 3 then
+          row_ptr[endByte] := row_ptr[endByte] or $F0;
+
+        // Advance to the next scanline
+        inc(row_ptr, 40);
+      end;
+    end;
+
+  end;
+end;
+

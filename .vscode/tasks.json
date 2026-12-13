@@ -1,0 +1,54 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Mad Pascal: Debug / Run",
+            "type": "shell",
+            "command": "& '${workspaceFolder}/zbuild.bat' '${workspaceFolder}/src/berzerk.pas' debug 2>&1 | Tee-Object -FilePath '${workspaceFolder}/bin/build-debug.log'; exit $LASTEXITCODE",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-Command"]
+                }
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "echo": false,
+                "reveal": "always",
+                "focus": false,
+                "panel": "dedicated",
+                "showReuseMessage": false,
+                "clear": true,
+                "close": false
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Mad Pascal: Release Build",
+            "type": "shell",
+            "command": "& '${workspaceFolder}/zbuild.bat' '${workspaceFolder}/src/berzerk.pas' release 2>&1 | Tee-Object -FilePath '${workspaceFolder}/bin/build-release.log'; exit $LASTEXITCODE",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-Command"]
+                }
+            },
+            "group": "build",
+            "presentation": {
+                "echo": false,
+                "reveal": "always",
+                "focus": false,
+                "panel": "dedicated",
+                "showReuseMessage": false,
+                "clear": true,
+                "close": false
+            },
+            "problemMatcher": []
+        }
+    ]
+}

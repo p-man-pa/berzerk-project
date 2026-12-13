@@ -1,0 +1,11 @@
+/bin/
+/out/
+/GPATH
+/GRTAGS
+/GTAGS
+/.vscode/GTEMP.pas
+/src/*.a65
+/src/*.lst
+/src/*.lab
+/src/*.xex
+/src/*.log

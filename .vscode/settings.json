@@ -1,0 +1,8 @@
+{
+    "files.exclude": {
+        "**/GPATH": true,
+        "**/GRTAGS": true,
+        "**/GTAGS": true
+    },
+    "terminal.integrated.scrollback": 20000
+}

@@ -1,0 +1,2 @@
+TITLE_BITMAP_ADDRESS RCDATA '../assets/graphics/title_logo_bands_mode_e.bin'
+TITLE_FONT_ADDRESS RCDATA '../assets/fonts/Computer.fnt'
