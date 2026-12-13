@@ -4,6 +4,8 @@ Find a way out of each maze while dodging robot fire and staying clear of the wa
 
 The game uses Mad Pascal and inline 6502 assembly. It combines an ANTIC Mode E playfield, hardware Player/Missile Graphics, software-rendered robots, and POKEY sound.
 
+![Berzerk title screen with level 1 selected](docs/screenshots/title.png)
+
 ## Controls
 
 Map a controller or keyboard to the first Atari joystick port in Altirra.
