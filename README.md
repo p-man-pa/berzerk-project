@@ -4,7 +4,9 @@ Find a way out of each maze while dodging robot fire and staying clear of the wa
 
 The game uses Mad Pascal and inline 6502 assembly. It combines an ANTIC Mode E playfield, hardware Player/Missile Graphics, software-rendered robots, and POKEY sound.
 
-![Berzerk title screen with level 1 selected](docs/screenshots/title.png)
+| Title screen | Gameplay |
+| :---: | :---: |
+| ![Berzerk title screen with level 1 selected](docs/screenshots/title.png) | ![Green player facing six yellow robots in a blue maze](docs/screenshots/gameplay.png) |
 
 ## Controls
 
