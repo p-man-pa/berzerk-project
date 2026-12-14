@@ -92,7 +92,6 @@ var
     robotAnim         : array[0..ROBOT_MAX-1] of byte;      // the robot's current animation (see TRobotAnim)
     robotOldAnim      : array[0..ROBOT_MAX-1] of byte;      // the robot's previous animation (see TRobotAnim)
     robotPlayerDir    : array[0..ROBOT_MAX-1] of byte;      // the direction the robot is moving towards the player (see TDirection)
-    robotShotTimer    : array[0..ROBOT_MAX-1] of byte;      // the robot's current shot timer
     robotMoveTimer    : array[0..ROBOT_MAX-1] of byte;      // the robot's current move timer
     
     robotFullRenderScreenPtr : array[0..(ROBOT_MAX * 2)-1] of PByte;        // pre-calculated screen pointers for full robot render queue
@@ -118,7 +117,7 @@ var
     RobotMaxLasers      : byte; // Maximum simultaneous robot lasers
     RobotLaserSpeed     : byte; // Movement steps per laser update
     RobotLaserDelay     : byte; // Global firing delay/countdown
-//    RobotLaserMoveDelay : byte; // Frames between laser movement updates
+    RobotLaserCooldown  : byte; // Current global firing countdown
 
     // Render queues
     RobotFullRenderCount : byte; // Number of queued full-sprite operations

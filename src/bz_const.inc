@@ -10,8 +10,8 @@ GAME_FPS = 60;
 
 {$IFDEF DEBUG}
     PLAYER_START_INVINCIBLE = True;
-    PLAYER_START_SCORE      = 10000;
-    PLAYER_START_LIVES      = 99;
+    PLAYER_START_SCORE      = 0;
+    PLAYER_START_LIVES      = 3;
     PLAYER_START_LEVEL      = 1;
     PLAYER_START_ROOM       = 5;
 {$ELSE}
@@ -68,6 +68,7 @@ COLOR_BROWN       = $24;
 COLOR_RED         = $46;
 COLOR_TEAL        = $B6;
 COLOR_GREEN       = $CA;
+COLOR_LIGHT_GREEN = $CA;
 COLOR_PURPLE      = $66;
 COLOR_YELLOW      = $FC;
 COLOR_WHITE       = $0E;
@@ -75,6 +76,7 @@ COLOR_PINK        = $4A;
 COLOR_GREY        = $08;
 COLOR_CYAN        = $9C;
 COLOR_BLUE        = $83;
+COLOR_LIGHT_BLUE  = $83;
 COLOR_ORANGE      = $3C;
 COLOR_TURQUOISE   = $AC;
 COLOR_VIOLET      = $6A;
@@ -237,10 +239,14 @@ RobotAnimFrames : array[0..4] of byte = (
     ROBOT_DOWN_FRAMES
 );
 
-// score threshold, color, maxlasers, laserspeed, startdelay
+// score threshold 
+// robot color
+// max lasers on screen 
+// laser speed
+// firing cooldown delay & robot level startdelay
 RobotTypes : array[0..13, 0..4] of word =
     (
-        (    0, COLOR_BROWN,    0, 1, 80 ),
+        (    0, COLOR_YELLOW,   0, 0, 80 ),
         (  300, COLOR_RED,      1, 1, 80 ),
         ( 1500, COLOR_TEAL,     2, 1, 20 ),
         ( 3000, COLOR_GREEN,    3, 1, 10 ),

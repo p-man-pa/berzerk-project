@@ -5,8 +5,7 @@ interface
 procedure robot_projectile_draw;
 procedure robot_projectile_erase(projectileNum: byte);
 procedure robot_projectile_move;
-procedure robot_projectile_fire(robotNum: byte);
-procedure robot_update_shot_timers;
+procedure robot_projectile_fire;
 procedure robot_projectile_check_collisions();
 
 implementation
@@ -187,27 +186,10 @@ begin
 end;
 
 
-procedure robot_update_shot_timers;
-var
-    i : byte;
-begin
-    for i := 0 to (robotCount - 1) do
-    begin
-        if not robotActive[i] then
-            Continue;
-        if robotState[i] >= byte(psExplodeStart) then
-            Continue;
-        if robotShotTimer[i] < RobotLaserDelay then
-            Inc(robotShotTimer[i]);
-    end;
-end;
-
-
-
 {------------------------------------------------------------------------------
     robot_projectile_fire
 
-    Attempts to fire a projectile from the specified robot.
+    Attempts to fire a projectile from a single robot.
 
     Robot projectiles:
       - Use projectile slots 0 through 4
@@ -216,7 +198,7 @@ end;
       - Only fire when the player is aligned horizontally, vertically,
         or diagonally with the robot
 ------------------------------------------------------------------------------}
-procedure robot_projectile_fire(robotNum : byte);
+procedure robot_projectile_fire;
 var
     i, activeShots  : byte;
     spawnX, spawnY  : smallint;
@@ -225,16 +207,35 @@ var
     pcx, pcy    : byte;
     dx, dy      : byte;
     diff        : byte;
-
+    robotNum    : byte;
 begin
-    { ---------------------------------------------------------- }
-    { CAN THIS ROBOT TYPE FIRE?                                  }
-    { ---------------------------------------------------------- }
-    if robotNum = $FF then Exit;
+
+    // If there are no robots, exit early
+    if RobotCount = 0 then Exit;
+    if RobotMaxLasers = 0 then Exit;
+
+    // ----------------------------------------------------------
+    // UPDATE GLOBAL ROBOT FIRING COOLDOWN
+    // ----------------------------------------------------------
+    if RobotLaserCooldown > 0 then
+    begin
+        Dec(RobotLaserCooldown);
+        if RobotLaserCooldown > 0 then Exit;
+    end;    
+
+    // ----------------------------------------------------------
+    // SELECT NEXT ROBOT
+    // ----------------------------------------------------------
+    robotNum := RobotFireIndex;
+    Inc(RobotFireIndex);
+    if RobotFireIndex >= RobotCount then
+        RobotFireIndex := 0;
+    
+    // ----------------------------------------------------------
+    // CAN THIS ROBOT TYPE FIRE?                                 
+    // ----------------------------------------------------------
     if Not RobotActive[robotNum] then Exit;
     if RobotState[robotNum] >= psExplodeStart then Exit;            
-    if RobotMaxLasers = 0 then Exit;
-    if robotShotTimer[robotNum] < RobotLaserDelay then Exit;
 
     { ---------------------------------------------------------- }
     { CHECK GLOBAL ROBOT LASER LIMIT                             }
@@ -392,7 +393,7 @@ begin
             //Projectiles[i]^.moveTimer      := RobotLaserMoveDelay;
             
             // RESET THIS ROBOT'S FIRING TIMER
-            robotShotTimer[robotNum] := 0;
+            RobotLaserCooldown := RobotLaserDelay;
 
             audio_play_sound(SND_ROBOT_LASER);
 

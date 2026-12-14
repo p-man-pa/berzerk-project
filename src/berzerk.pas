@@ -96,20 +96,8 @@ begin
     else
     begin
         // Update robot movement
-        robot_update_shot_timers();
         robot_move();                          // move one robot
-
-        // Allow one robot to attempt firing
-        if RobotCount > 0 then
-        begin
-            robot_projectile_fire(RobotFireIndex);
-
-            Inc(RobotFireIndex);
-
-            if RobotFireIndex >= RobotCount then
-                RobotFireIndex := 0;
-        end;
-
+        robot_projectile_fire();
         robot_projectile_move();         
     end;
     robot_animate();

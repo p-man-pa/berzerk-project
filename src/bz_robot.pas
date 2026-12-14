@@ -269,7 +269,6 @@ begin
     FillChar(robotAnim,       SizeOf(robotAnim),        0); // byte(raStand)
     FillChar(robotOldAnim,    SizeOf(robotOldAnim),     0); // byte(raStand)
     FillChar(robotPlayerDir,  SizeOf(robotPlayerDir),   0);
-    FillChar(robotShotTimer,  SizeOf(robotShotTimer),   0);
     FillChar(robotMoveTimer,  SizeOf(robotMoveTimer),   0);
     
     if GameStartLevel > 1 then
@@ -302,6 +301,7 @@ begin
     RobotMovedIndex     := $FF;
     RobotFireIndex      := 0;
     RobotLaserDelay     := RobotStartDelay;    
+    RobotLaserCooldown  := RobotLaserDelay;
 
     // update the players 1, 2, 3 for missiles
     PMG_pcolr_S[1]      := RobotColor;
