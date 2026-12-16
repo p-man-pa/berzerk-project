@@ -1,6 +1,7 @@
 
 When using {$define romoff}
 [$0200 - $097F] -> ⚠️ RISKY (Former OS / Buffers - Avoid unless resetting is completely ruled out)
+[$4000 – $7FFF] -> ⚠️ Window to the 130XE 16k extended RAM banks controlled via PORTB at $D301
 [$0980 - $CFFF] -> ✅ 100% SAFE USER SPACE (Code, Data, Graphics)
 [$D000 - $D7FF] -> 🚫 HARDWARE CHIPS (GTIA, ANTIC, POKEY - No RAM here)
 [$D800 - $FFF9] -> ✅ 100% SAFE USER SPACE (Reclaimed Upper RAM - 10,234 bytes)

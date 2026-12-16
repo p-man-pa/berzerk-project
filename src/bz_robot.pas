@@ -131,8 +131,8 @@ begin
     if not robotActive[i] then
         Exit;
 
-    // Only moving robots participate in collision detection
-    if robotState[i] <> byte(psMoving) then
+    // A robot may have started firing after moving this update.
+    if (robotState[i] <> byte(psMoving)) and (robotState[i] <> byte(psFiring)) then
         Exit;
 
     // Cache moving robot bounds
@@ -163,7 +163,8 @@ begin
 
         { Ignore robots already exploding/dead }
         if (robotState[j] <> byte(psMoving)) and
-        (robotState[j] <> byte(psStanding)) then
+           (robotState[j] <> byte(psStanding)) and
+           (robotState[j] <> byte(psFiring)) then
             continue;
 
         if ix2 < robotX[j] then
@@ -227,6 +228,7 @@ begin
         begin
             robotFrame[r]      := 0;
             robotFrameCount[r] := 0;
+            robotFiringDir[r]  := dirNone;
             robotState[r]      := psExplodeStart;
 
             // Award points for destroying this robot
@@ -297,11 +299,11 @@ begin
     RobotMaxLasers      := byte(RobotTypes[RobotType, ROBOT_TYPE_MAX_LASERS]);
     RobotLaserSpeed     := byte(RobotTypes[RobotType, ROBOT_TYPE_LASER_SPEED]);
     RobotStartDelay     := byte(RobotTypes[RobotType, ROBOT_TYPE_START_DELAY]);
+    RobotLaserDelay     := byte(RobotTypes[RobotType, ROBOT_TYPE_LASER_DELAY]);
+    FillChar(robotShotTimer, SizeOf(robotShotTimer), RobotLaserDelay);
+    FillChar(robotFiringDir, SizeOf(robotFiringDir), byte(dirNone));
     RobotUpdateIndex    := 0;
     RobotMovedIndex     := $FF;
-    RobotFireIndex      := 0;
-    RobotLaserDelay     := RobotStartDelay;    
-    RobotLaserCooldown  := RobotLaserDelay;
 
     // update the players 1, 2, 3 for missiles
     PMG_pcolr_S[1]      := RobotColor;

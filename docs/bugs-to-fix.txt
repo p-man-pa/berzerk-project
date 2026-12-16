@@ -1,0 +1,2 @@
+* Robots seem to walk into walls downward too much
+* When robots shoot down, they sometimes shoot themselves before the bullet actually fires past them (missile spawn issue?)

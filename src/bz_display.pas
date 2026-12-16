@@ -20,7 +20,14 @@ const
 
 var
     RobotRenderReady : byte = 0;
-    
+
+{$IFDEF DEBUG}
+    // Temporary FPS debugging
+    DebugFrameCount  : byte = 0;
+    DebugUpdateCount : byte = 0;
+    DebugFPS         : byte = 0;    
+{$ENDIF}
+
 // ============================================================
 // PUBLIC PROCEDURES
 // ============================================================
@@ -69,6 +76,19 @@ asm {
     lda #$01
     sta RobotRenderReady
 
+    .ifdef BZ_DISPLAY.DEBUGFRAMECOUNT
+    // Sample gameplay updates every 60 display frames.
+    inc DebugFrameCount
+    lda DebugFrameCount
+    cmp #60
+    bcc fpsDone
+    lda DebugUpdateCount
+    sta DebugFPS
+    lda #0
+    sta DebugFrameCount
+    sta DebugUpdateCount
+fpsDone
+    .endif
     pla
 };
 end;

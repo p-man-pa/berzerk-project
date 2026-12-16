@@ -183,6 +183,7 @@ ROBOT_COLOR_REG          = 1;    // Robots use color register 1, maxe uses color
 ROBOT_COLLISION_MARGIN_X = 4;    // Horiz trailing edge buffer
 ROBOT_COLLISION_MARGIN_Y = 10;    // Vert trailing edge buffer MAY NEED TO BR 10
 ROBOT_FIRE_TOLERANCE = 4;
+ROBOT_FIRE_DURATION = 10;
 
 ROBOT_TYPE_COUNT        = 14;  // the number of robot types
 ROBOT_TYPE_THRESHOLD    = 0;
@@ -190,6 +191,7 @@ ROBOT_TYPE_COLOR        = 1;
 ROBOT_TYPE_MAX_LASERS   = 2;
 ROBOT_TYPE_LASER_SPEED  = 3;
 ROBOT_TYPE_START_DELAY  = 4;
+ROBOT_TYPE_LASER_DELAY  = 5;
 
 // ; Normal robot sprite dimensions
 ROBOT_WIDTH              = 8;   // Sprite width in pixels
@@ -243,23 +245,24 @@ RobotAnimFrames : array[0..4] of byte = (
 // robot color
 // max lasers on screen 
 // laser speed
-// firing cooldown delay & robot level startdelay
-RobotTypes : array[0..13, 0..4] of word =
+// robot level start delay
+// firing cooldown delay 
+RobotTypes : array[0..13, 0..5] of word =
     (
-        (    0, COLOR_YELLOW,   0, 0, 80 ),
-        (  300, COLOR_RED,      1, 1, 80 ),
-        ( 1500, COLOR_TEAL,     2, 1, 20 ),
-        ( 3000, COLOR_GREEN,    3, 1, 10 ),
-        ( 4500, COLOR_PURPLE,   4, 1, 10 ),
-        ( 6000, COLOR_YELLOW,   5, 1, 15 ),
-        ( 7500, COLOR_WHITE,    1, 2, 60 ),
-        ( 9000, COLOR_ORANGE,   1, 2, 50 ),
-        (10000, COLOR_TURQUOISE,2, 2, 35 ),
-        (11000, COLOR_PINK,     3, 2, 25 ),
-        (13000, COLOR_GREY,     4, 2, 20 ),
-        (15000, COLOR_VIOLET,   5, 2, 15 ),
-        (17000, COLOR_BLUE,     5, 2, 10 ),
-        (19000, COLOR_CYAN,     5, 2,  5 )
+        (    0, COLOR_YELLOW,   0, 0, 80, 80 ),
+        (  300, COLOR_RED,      1, 1, 80, 80 ),
+        ( 1500, COLOR_TEAL,     2, 1, 20, 20 ),
+        ( 3000, COLOR_GREEN,    3, 1, 10, 10 ),
+        ( 4500, COLOR_PURPLE,   4, 1, 10, 10 ),
+        ( 6000, COLOR_YELLOW,   5, 1, 15, 15 ),
+        ( 7500, COLOR_WHITE,    1, 2, 60, 60 ),
+        ( 9000, COLOR_ORANGE,   1, 2, 50, 50 ),
+        (10000, COLOR_TURQUOISE,2, 2, 35, 35 ),
+        (11000, COLOR_PINK,     3, 2, 25, 25 ),
+        (13000, COLOR_GREY,     4, 2, 20, 20 ),
+        (15000, COLOR_VIOLET,   5, 2, 15, 15 ),
+        (17000, COLOR_BLUE,     5, 2, 10, 10 ),
+        (19000, COLOR_CYAN,     5, 2,  5,  5 )
     );
 
 // Robot projectile spawn offsets relative to robotX/Y, adjusted for PMG graphics
@@ -293,8 +296,8 @@ PLAYER_MAX          = 2;    // Maximum number of players
 PLAYER_MAX_BULLETS  = 2;    // Maximum number of bullets a player can shoot
 
 PLAYER_ANIM_SPEED    = 4;   // Frame interval required to advance the player's sprite animation index
-PLAYER_MOVE_SPEED_X  = 16; // Accumulation threshold required to step one horizontal pixel
-PLAYER_MOVE_SPEED_Y  = 12; // Accumulation threshold required to step one vertical pixel
+PLAYER_MOVE_SPEED_X  = 16;  // Accumulation threshold required to step one horizontal pixel
+PLAYER_MOVE_SPEED_Y  = 12;  // Accumulation threshold required to step one vertical pixel
 PLAYER_EXPLODE_SPEED = 2;
 PLAYER_DEATH_TIME    = 120; // 2 seconds
 
@@ -373,12 +376,24 @@ SPAWN_OFFSET_Y: array[0..8] of shortint = (
     0    // dirNone
 );
 
-// ; Create Lookup Tables for X and Y speed offsets mapped to the TDirection enum index
+// ============================================================
+// PROJECTILE FRACTIONAL MOVEMENT
+// ============================================================
+// Movement expressed in quarter-pixel units.
+// 4 units = 1 pixel.
 
-// Up, Down, Right, Left, UpRight, DownRight, UpLeft, DownLeft, None
-MISSILE_DIR_X: array[0..8] of shortint = ( 0, 0, 2, -2,  2, 2, -2, -2, 0);
-MISSILE_DIR_Y: array[0..8] of shortint = (-3, 3, 0,  0, -2, 2, -2,  2, 0);
-ROBOT_MISSILE_SLOW_DIR_X: array[0..8] of ShortInt = ( 0, 0, 2, -2,  1, 1, -1, -1, 0);
-ROBOT_MISSILE_SLOW_DIR_Y: array[0..8] of ShortInt = (-2, 2, 0,  0, -1, 1, -1,  1, 0);
-ROBOT_MISSILE_FAST_DIR_X: array[0..8] of ShortInt = ( 0, 0, 3, -3,  2, 2, -2, -2, 0);
-ROBOT_MISSILE_FAST_DIR_Y: array[0..8] of ShortInt = (-3, 3, 0,  0, -2, 2, -2,  2, 0);
+LASER_MOVE_SHIFT = 2;
+LASER_MOVE_MASK  = 3;
+
+// Keep whole steps within wall thickness: 2 pixels X, 3 scanlines Y.
+// Horizontal laser movement
+LASER_SPEED_SLOW_X = 4;     // 1.00 pixels per update
+LASER_SPEED_FAST_X = 8;     // 2.00 pixels per update
+
+// Vertical laser movement
+LASER_SPEED_SLOW_Y = 5;     // 1.25 pixels per update
+LASER_SPEED_FAST_Y = 10;    // 2.50 pixels per update
+
+// Equal X and Y steps follow the robot's diagonal alignment test.
+LASER_SPEED_SLOW_DIAG = 3;  // 0.75 pixels per axis per update
+LASER_SPEED_FAST_DIAG = 6;  // 1.50 pixels per axis per update

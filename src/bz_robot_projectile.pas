@@ -186,76 +186,63 @@ begin
 end;
 
 
-{------------------------------------------------------------------------------
-    robot_projectile_fire
-
-    Attempts to fire a projectile from a single robot.
-
-    Robot projectiles:
-      - Use projectile slots 0 through 4
-      - Are limited by RobotMaxLasers
-      - Use an individual robot firing timer
-      - Only fire when the player is aligned horizontally, vertically,
-        or diagonally with the robot
-------------------------------------------------------------------------------}
-procedure robot_projectile_fire;
+// Release a reserved shot using the direction captured at windup.
+function robot_projectile_spawn(robotNum: byte; dir: TDirection): boolean;
 var
-    i, activeShots  : byte;
-    spawnX, spawnY  : smallint;
-    dir             : TDirection;
-    rcx, rcy    : byte;
-    pcx, pcy    : byte;
-    dx, dy      : byte;
-    diff        : byte;
-    robotNum    : byte;
+    i: byte;
+    spawnX, spawnY: smallint;
 begin
-
-    // If there are no robots, exit early
-    if RobotCount = 0 then Exit;
-    if RobotMaxLasers = 0 then Exit;
-
-    // ----------------------------------------------------------
-    // UPDATE GLOBAL ROBOT FIRING COOLDOWN
-    // ----------------------------------------------------------
-    if RobotLaserCooldown > 0 then
-    begin
-        Dec(RobotLaserCooldown);
-        if RobotLaserCooldown > 0 then Exit;
-    end;    
-
-    // ----------------------------------------------------------
-    // SELECT NEXT ROBOT
-    // ----------------------------------------------------------
-    robotNum := RobotFireIndex;
-    Inc(RobotFireIndex);
-    if RobotFireIndex >= RobotCount then
-        RobotFireIndex := 0;
-    
-    // ----------------------------------------------------------
-    // CAN THIS ROBOT TYPE FIRE?                                 
-    // ----------------------------------------------------------
-    if Not RobotActive[robotNum] then Exit;
-    if RobotState[robotNum] >= psExplodeStart then Exit;            
-
-    { ---------------------------------------------------------- }
-    { CHECK GLOBAL ROBOT LASER LIMIT                             }
-    { ---------------------------------------------------------- }
-
-    activeShots := 0;
+    Result := false;
     for i := ROBOT_BULLET_FIRST to ROBOT_BULLET_LAST do
     begin
-        if Projectiles[i]^.projectileType = ptRobotBullet then
+        if Projectiles[i]^.projectileType = ptNone then
         begin
-            Inc(activeShots);
-            if activeShots >= RobotMaxLasers then
-                Exit;
+
+            // Found an available projectile slot, initialize it
+            Projectiles[i]^.projectileType := ptRobotBullet;
+
+            // Convert screen coordinates to PMG coordinates
+            spawnX := robotX[robotNum] + PLAYER_PMG_X_OFF;
+            spawnY := robotY[robotNum] + PLAYER_PMG_Y_OFF;
+
+            // Apply directional spawn offsets
+            Inc(spawnX, ROBOT_SPAWN_OFFSET_X[dir]);
+            Inc(spawnY, ROBOT_SPAWN_OFFSET_Y[dir]);
+
+            // Adjust for graphic offsets: slots 0-2 use hardware players (P1-P3),
+            // while slots 3-4 use hardware missiles (M0-M1).
+            if i <= 2 then
+            begin
+                Inc(spawnX, ROBOT_PLAYER_GFX_X[dir]);
+                Inc(spawnY, ROBOT_PLAYER_GFX_Y[dir]);
+            end
+            else
+            begin
+                Inc(spawnX, ROBOT_MISSILE_GFX_X[dir]);
+                Inc(spawnY, ROBOT_MISSILE_GFX_Y[dir]);
+            end;
+
+            // CREATE PROJECTILE
+            Projectiles[i]^.x              := spawnX;
+            Projectiles[i]^.y              := spawnY;
+            Projectiles[i]^.oldY           := 255;
+            Projectiles[i]^.direction      := dir;
+            Projectiles[i]^.owner          := robotNum;
+            Projectiles[i]^.moveCount      := 0;
+
+            audio_play_sound(SND_ROBOT_LASER);
+            Result := true;
+            Exit;
         end;
     end;
+end;
 
-    { ---------------------------------------------------------- }
-    { GET PLAYER AND ROBOT CENTER COORDINATES                    }
-    { ---------------------------------------------------------- }
-    
+function robot_begin_firing(robotNum: byte): boolean;
+var
+    dir: TDirection;
+    rcx, rcy, pcx, pcy, dx, dy, diff: byte;
+begin
+    Result := false;
     rcx := robotCX[robotNum];
     rcy := robotCY[robotNum];
 
@@ -300,7 +287,11 @@ begin
     end
     else
     begin
-        { Player is diagonally positioned }
+        // Only accept diagonals within the same tolerance as the axes.
+        if dx > dy then diff := dx - dy
+        else diff := dy - dx;
+        if diff > ROBOT_FIRE_TOLERANCE then Exit;
+
         if rcy > pcy then
         begin
             if rcx > pcx then
@@ -316,89 +307,63 @@ begin
                 dir := dirDownRight;
         end;
     end;
-    
-    { ---------------------------------------------------------- }
-    { CHECK FIRING ALIGNMENT                                     }
-    { ---------------------------------------------------------- }
 
-    case dir of
+    robotFiringDir[robotNum] := dir;
+    robotState[robotNum] := byte(psFiring);
+    robotAnim[robotNum] := byte(raStand);
+    robotFrame[robotNum] := 0;
+    robotFrameCount[robotNum] := ROBOT_FIRE_DURATION;
+    Result := true;
+end;
 
-        { Vertical shot }
-        dirUp, dirDown:
+procedure robot_projectile_fire;
+var
+    i, reservedShots: byte;
+begin
+    if (RobotCount = 0) or (RobotMaxLasers = 0) then Exit;
+
+    // Count flying shots before releasing any pending shots.
+    reservedShots := 0;
+    for i := ROBOT_BULLET_FIRST to ROBOT_BULLET_LAST do
+        if Projectiles[i]^.projectileType = ptRobotBullet then Inc(reservedShots);
+
+    // Finish existing windups first. A release keeps its reservation.
+    for i := 0 to RobotCount - 1 do
+    begin
+        if not robotActive[i] then Continue;
+        if robotState[i] >= byte(psExplodeStart) then Continue;
+        if robotState[i] = byte(psFiring) then
         begin
-            if dx > ROBOT_FIRE_TOLERANCE then
-                Exit;
-        end;
-
-        { Horizontal shot }
-        dirLeft, dirRight:
-        begin
-            if dy > ROBOT_FIRE_TOLERANCE then
-                Exit;
-        end;
-
-        { Diagonal shot }
-        dirUpLeft, dirUpRight, dirDownLeft, dirDownRight:
-        begin
-            if dx > dy then
-                diff := dx - dy
-            else
-                diff := dy - dx;
-
-            if diff > ROBOT_FIRE_TOLERANCE then
-                Exit;
-        end;
-
+            Inc(reservedShots);
+            if robotFrameCount[i] > 0 then Dec(robotFrameCount[i]);
+            if robotFrameCount[i] > 0 then
+            begin
+                // Advance the standing eye animation every two updates.
+                if (robotFrameCount[i] and 1) = 0 then
+                begin
+                    Inc(robotFrame[i]);
+                    if robotFrame[i] >= ROBOT_STAND_FRAMES then robotFrame[i] := 0;
+                end;
+                Continue;
+            end;
+            if not robot_projectile_spawn(i, TDirection(robotFiringDir[i])) then Continue;
+            robotShotTimer[i] := RobotLaserDelay;
+            robotFiringDir[i] := dirNone;
+            robotState[i] := byte(psStanding);
+            robotFrame[i] := 0;
+        end
+        else if robotShotTimer[i] > 0 then
+            Dec(robotShotTimer[i]);
     end;
 
-    { ---------------------------------------------------------- }
-    { FIND AVAILABLE PROJECTILE SLOT                             }
-    { ---------------------------------------------------------- }
-
-    for i := ROBOT_BULLET_FIRST to ROBOT_BULLET_LAST do
+    // New windups start at the full duration, even when several start together.
+    for i := 0 to RobotCount - 1 do
     begin
-        if Projectiles[i]^.projectileType = ptNone then
-        begin
-
-            // Found an available projectile slot, initialize it
-            Projectiles[i]^.projectileType := ptRobotBullet;
-
-            // Convert screen coordinates to PMG coordinates
-            spawnX := robotX[robotNum] + PLAYER_PMG_X_OFF;
-            spawnY := robotY[robotNum] + PLAYER_PMG_Y_OFF;
-
-            // Apply directional spawn offsets
-            Inc(spawnX, ROBOT_SPAWN_OFFSET_X[dir]);
-            Inc(spawnY, ROBOT_SPAWN_OFFSET_Y[dir]);
-
-            // Adjust for graphic offsets: slots 0-2 use hardware players (P1-P3),
-            // while slots 3-4 use hardware missiles (M0-M1).            
-            if i <= 2 then
-            begin
-                Inc(spawnX, ROBOT_PLAYER_GFX_X[dir]);
-                Inc(spawnY, ROBOT_PLAYER_GFX_Y[dir]);
-            end
-            else
-            begin
-                Inc(spawnX, ROBOT_MISSILE_GFX_X[dir]);
-                Inc(spawnY, ROBOT_MISSILE_GFX_Y[dir]);
-            end;
-            
-            // CREATE PROJECTILE
-            Projectiles[i]^.x              := spawnX;
-            Projectiles[i]^.y              := spawnY;
-            Projectiles[i]^.oldY           := 255;
-            Projectiles[i]^.direction      := dir;
-            Projectiles[i]^.owner          := robotNum;
-            //Projectiles[i]^.moveTimer      := RobotLaserMoveDelay;
-            
-            // RESET THIS ROBOT'S FIRING TIMER
-            RobotLaserCooldown := RobotLaserDelay;
-
-            audio_play_sound(SND_ROBOT_LASER);
-
-            Exit;
-        end;
+        if reservedShots >= RobotMaxLasers then Break;
+        if not robotActive[i] then Continue;
+        if robotState[i] >= byte(psFiring) then Continue;
+        if robotShotTimer[i] <> 0 then Continue;
+        if robot_begin_firing(i) then Inc(reservedShots);
     end;
 end;
 
@@ -412,75 +377,17 @@ end;
 ------------------------------------------------------------------------------}
 procedure robot_projectile_move;
 var
-    i, s : byte;
-    newX : smallint;
-    newY : smallint;
-    direction: Byte;
+    i: byte;
 begin
-
-    // Process only robot projectile slots
     for i := ROBOT_BULLET_FIRST to ROBOT_BULLET_LAST do
     begin
-        // Only process active projectiles
-        if Projectiles[i]^.projectileType = ptRobotBullet then
+        if Projectiles[i]^.projectileType <> ptRobotBullet then Continue;
+        if not projectile_advance(i, RobotLaserSpeed = 2) then
         begin
-
-            // ----------------------------------------------------------
-            // CHECK PROJECTILE MOVEMENT TIMER
-            // ----------------------------------------------------------
-
-            // Decrement the movement timer
-            {if Projectiles[i]^.moveTimer > 0 then
-                Projectiles[i]^.moveTimer := Projectiles[i]^.moveTimer - 1;
-
-            // Skip movement until the timer reaches zero
-            if Projectiles[i]^.moveTimer > 0 then
-                Continue;
-
-            // Reset the movement timer
-            Projectiles[i]^.moveTimer := RobotLaserMoveDelay;}
-
-            // ----------------------------------------------------------
-            // MOVE PROJECTILE
-            // ----------------------------------------------------------
-            
-            // Move projectile based on robot laser speed
-            for s := 1 to RobotLaserSpeed do
-            begin
-
-                // CALCULATE NEW POSITION
-                direction := Projectiles[i]^.direction;
-
-                if robotLaserSpeed = 2 then
-                begin
-                    newX := SmallInt(Projectiles[i]^.x) + ROBOT_MISSILE_FAST_DIR_X[direction];
-                    newY := SmallInt(Projectiles[i]^.y) + ROBOT_MISSILE_FAST_DIR_Y[direction];
-                end
-                else
-                begin
-                    newX := SmallInt(Projectiles[i]^.x) + ROBOT_MISSILE_SLOW_DIR_X[direction];
-                    newY := SmallInt(Projectiles[i]^.y) + ROBOT_MISSILE_SLOW_DIR_Y[direction];
-                end;
-
-                // If the projectile is outside the playable area, erase it and reset the projectile slot
-                if (newX > PLAYFIELD_RIGHT) or (newX < PLAYFIELD_LEFT) or
-                   (newY > PLAYFIELD_BOTTOM) or (newY < PLAYFIELD_TOP) then
-                begin
-                    robot_projectile_erase(i);
-                    projectile_reset(i);
-                    Break;
-                end;
-
-                // Update the projectile's position
-                Projectiles[i]^.x := byte(newX);
-                Projectiles[i]^.y := byte(newY);
-
-            end;
-
+            robot_projectile_erase(i);
+            projectile_reset(i);
         end;
-
     end;
-
 end;
 
 {------------------------------------------------------------------------------

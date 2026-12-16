@@ -52,6 +52,7 @@ begin
             Projectiles[i]^.x               := spawnX;
             Projectiles[i]^.y               := spawnY;
             Projectiles[i]^.oldY            := 255;
+            Projectiles[i]^.moveCount       := 0;
 
             // Set the cooldown before the player can fire again
             PlayerBulletCooldown := PLAYER_BULLET_COOLDOWN;
@@ -72,25 +73,15 @@ end;
 ------------------------------------------------------------------------------}
 procedure player_projectile_move;
 var
-    i : byte; 
+    i: byte;
 begin
-    // Process only the projectile slots reserved for player bullets
     for i := PLAYER_BULLET_FIRST to PLAYER_BULLET_LAST do
     begin
-        // Only process active projectiles
-        if Projectiles[i]^.projectileType = ptPlayerBullet then
+        if Projectiles[i]^.projectileType <> ptPlayerBullet then Continue;
+        if not projectile_advance(i, true) then
         begin
-            // Move the bullet horizontally and verically based on its direction
-            Projectiles[i]^.x := byte(shortint(Projectiles[i]^.x) + MISSILE_DIR_X[Projectiles[i]^.direction]);
-            Projectiles[i]^.y := byte(shortint(Projectiles[i]^.y) + MISSILE_DIR_Y[Projectiles[i]^.direction]);
-
-            // Deactivate the bullet if it leaves the playable area
-            if (Projectiles[i]^.x > PLAYFIELD_RIGHT)  or (Projectiles[i]^.x < PLAYFIELD_LEFT) or
-               (Projectiles[i]^.y > PLAYFIELD_BOTTOM) or (Projectiles[i]^.y < PLAYFIELD_TOP)  then
-            begin
-                player_projectile_erase(i); // Remove the last rendered bullet
-                projectile_reset(i);        // Return the projectile slot to its initial state
-            end;
+            player_projectile_erase(i);
+            projectile_reset(i);
         end;
     end;
 end;

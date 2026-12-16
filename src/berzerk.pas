@@ -80,6 +80,9 @@ end;
 // --------------------------------------------------
 procedure game_update;
 begin
+{$IFDEF DEBUG}
+    Inc(DebugUpdateCount);
+{$ENDIF}
     if PlayerBulletCooldown > 0 then dec(PlayerBulletCooldown);
     player_read_input();
     player_move();                  

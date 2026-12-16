@@ -59,7 +59,7 @@ TProjectile = record
     oldY           : byte;              // Previous coordinates for erasing
     direction      : TDirection;        // Travel direction
     owner          : byte;              // Robot index that fired projectile
-    moveTimer      : byte;              // Movement countdown
+    moveCount      : byte;              // Fractional movement accumulator
 end;
 
 

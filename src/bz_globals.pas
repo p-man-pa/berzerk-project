@@ -93,6 +93,8 @@ var
     robotOldAnim      : array[0..ROBOT_MAX-1] of byte;      // the robot's previous animation (see TRobotAnim)
     robotPlayerDir    : array[0..ROBOT_MAX-1] of byte;      // the direction the robot is moving towards the player (see TDirection)
     robotMoveTimer    : array[0..ROBOT_MAX-1] of byte;      // the robot's current move timer
+    robotShotTimer    : array[0..ROBOT_MAX-1] of byte;      // the robot's current shot timer
+    robotFiringDir    : array[0..ROBOT_MAX-1] of byte;      // Locked firing direction (TDirection)
     
     robotFullRenderScreenPtr : array[0..(ROBOT_MAX * 2)-1] of PByte;        // pre-calculated screen pointers for full robot render queue
     robotFullRenderSpritePtr : array[0..(ROBOT_MAX * 2)-1] of PByte;        // pre-calculated sprite pointers for full robot render queue
@@ -105,7 +107,7 @@ var
     RobotKillCount      : byte; // Number of robots destroyed
     RobotType           : byte; // Index into RobotTypes
     RobotColor          : byte; // Robot color
-    RobotStartDelay     : byte; // Initial delay before robot activity
+    RobotStartDelay     : byte; // Remaining startup freeze frames
 
     // Movement
     RobotMoveDelay      : byte; // Frames between moves per robot
@@ -113,11 +115,9 @@ var
     RobotMovedIndex     : byte; // Robot that moved this update; $FF if none
 
     // Firing and projectiles
-    RobotFireIndex      : byte; // Next robot considered for firing
     RobotMaxLasers      : byte; // Maximum simultaneous robot lasers
     RobotLaserSpeed     : byte; // Movement steps per laser update
-    RobotLaserDelay     : byte; // Global firing delay/countdown
-    RobotLaserCooldown  : byte; // Current global firing countdown
+    RobotLaserDelay     : byte; // Configured delay between robot shots
 
     // Render queues
     RobotFullRenderCount : byte; // Number of queued full-sprite operations
