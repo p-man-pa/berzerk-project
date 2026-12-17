@@ -14,9 +14,11 @@ uses
     b_pmg,
     bz_audio,
     bz_globals,
-    bz_maze;
+    bz_maze,
+    DigitizedSpeech;
 
 const
+    TITLE_COIN_IDLE_SECONDS = 30;
     TITLE_BITMAP_SIZE       = 2560;
     TITLE_LOGO_SCREEN       = $A150;
     TITLE_MENU_SCREEN       = $AB50;
@@ -181,8 +183,15 @@ begin
     title_build_display_list();
 
     // Set OS shadow and ANTIC hardware registers
-    chbas := $E0;
-    chbase := $E0;
+    //chbas := $E0;
+    //chbase := $E0;
+
+    // Copy title font from RAM under OS ROM to visible RAM
+    Move(Mem[TITLE_FONT_ADDRESS], title_font[0], HUD_CHARSET_SIZE);
+
+    // Set OS shadow and ANTIC hardware registers
+    chbas := Hi(HUD_CHARSET_ADDRESS);
+    chbase := Hi(HUD_CHARSET_ADDRESS);
 
     // Copy the logo to the screen
     Move(title_bitmap[0], Mem[VIDEO_RAM_ADDRESS], TITLE_BITMAP_SIZE);
@@ -223,12 +232,44 @@ begin
     end;
 end;
 
+var
+    firstTitle: boolean = true;
+
+procedure play_title_coins;
+var
+    clipAddr: word = 0;
+    clipBytes: word = 0;
+begin
+    asm {
+        jmp ready
+coins
+        ins '../assets/speech/coins.3995.pcm4'
+ready
+        mwa #coins clipAddr
+        mwa #(ready-coins) clipBytes
+    };
+    SpeechTimer := 15;
+    StartSpeech(clipAddr, clipBytes);
+end;
+
 procedure title_cycle_colors;
 var 
     titleTrigger: Byte absolute $D010;
     rowOffset, topBand, middleBand, bottomBand, savedBand: Byte;
     consoleButtons, prevButtons: Byte;
+    lastTick, nowTick, elapsed: Byte;
+    idleTicks, idleLimit: Word;
 begin
+    if firstTitle then begin
+        firstTitle := false;
+        play_title_coins();
+    end;
+
+    if palnts = 0 then
+        idleLimit := TITLE_COIN_IDLE_SECONDS * 60
+    else
+        idleLimit := TITLE_COIN_IDLE_SECONDS * 50;
+    idleTicks := 0;
     prevButtons := consol;
     rowOffset   := 0;
     topBand     := 1;
@@ -238,6 +279,7 @@ begin
     // Wait for a held trigger to be released.
     while (titleTrigger and 1) = 0 do begin end;
 
+    lastTick := rtclok3;
     while (titleTrigger and 1) <> 0 do
     begin
         Pause(1);
@@ -263,6 +305,20 @@ begin
 
         prevButtons := consoleButtons;
 
+        // Count VBI ticks even if an animation update spans several frames.
+        nowTick := rtclok3;
+        elapsed := nowTick - lastTick;  // byte wraps with the OS clock
+        lastTick := nowTick;
+        if (consoleButtons and 7) <> 7 then
+            idleTicks := 0
+        else begin
+            Inc(idleTicks, elapsed);
+            if idleTicks >= idleLimit then begin
+                idleTicks := 0;
+                play_title_coins();
+            end;
+        end;
+
         // Move each boundary down one scanline.
         title_recolor_row(2  + rowOffset, bottomBand);
         title_recolor_row(22 + rowOffset, topBand);
@@ -285,7 +341,9 @@ begin
         
     end;
 
-    //while (titleTrigger and 1) = 0 do begin end;
+    // Release POKEY channel 2 if the player starts during the clip.
+    StopSpeech();
+    SpeechTimer := 7;
 end;
 
 end.
