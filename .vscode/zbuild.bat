@@ -1,10 +1,10 @@
 @echo off
 @setlocal
 
-set "MP_DIR=C:\Users\pmani\OneDrive\Archive\GameDev\Atari-Dev\mp"
+set "MP_DIR=C:\Users\pmani\OneDrive\Archive\GameDev\Atari-Dev\mp.1.7.8"
 set "ALTIRRA=C:\Users\pmani\OneDrive\Archive\GameDev\Altirra\Altirra64.exe"
 
-set "PROJECT_DIR=%~dp0"
+set "PROJECT_DIR=%~dp0..\"
 set "SRC_ORG=1000"
 set "SRC_FILE=%~f1"
 set "SRC_DIR=%~dp1"
@@ -96,6 +96,7 @@ move /y "%SRC_NAME%.txt" "%BIN_DIR%\" >nul 2>nul
 move /y "%SRC_NAME%.log" "%BIN_DIR%\" >nul 2>nul
 move /y "%SRC_NAME%-diag.log" "%BIN_DIR%\" >nul 2>nul
 move /y "%SRC_NAME%-opt.log" "%BIN_DIR%\" >nul 2>nul
+
 
 popd
 

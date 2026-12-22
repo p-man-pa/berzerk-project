@@ -1,0 +1,12 @@
+; =============================================================================
+; BERZERK - Atari 8-bit
+; File        : speech.rc
+; Author      : Paul Manili (p_man_pa)
+;
+; Gameplay speech samples use unsigned 4-bit PCM, high nibble first.
+; The resources load into RAM beneath OS ROM. bz_speech copies each
+; selected sample into ordinary RAM before asynchronous playback.
+; =============================================================================
+
+GOT_INTRUDER_ADDRESS RCDATA '../assets/speech/bzGotIntruder.pcm4'
+INTRUDER_ALERT_ADDRESS RCDATA '../assets/speech/bzIntruderAlert.pcm4'

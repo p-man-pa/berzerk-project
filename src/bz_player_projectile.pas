@@ -1,7 +1,37 @@
+{==============================================================================
+    BERZERK - Atari 8-bit
+
+    File        : bz_player_projectile.pas
+    Author      : Paul Manili (p_man_pa)
+    Compiler    : Mad Pascal
+    Platform    : Atari 8-bit / MOS 6502
+
+    Description:
+        Manages player shots from firing through removal on impact or
+        departure from the playfield.
+
+    Responsibilities:
+        - Allocate a shot when the firing cooldown permits.
+        - Advance active shots using the shared projectile routines.
+        - Draw and erase player missiles in player/missile graphics (PMG).
+        - Check playfield collisions and pass potential hits to bz_robot.
+
+    Dependencies:
+        atari, b_pmg, bz_audio, bz_globals, bz_projectile, bz_robot
+
+    Notes:
+        Player slots 5 and 6 map to hardware missiles M2 and M3. All four
+        missiles share one byte per scanline. Each write must preserve
+        the bits belonging to the other missiles.
+==============================================================================}
+
 unit bz_player_projectile;
 
 interface
 
+// ============================================================================
+// PUBLIC PLAYER PROJECTILE API
+// ============================================================================
 procedure player_projectile_fire;
 procedure player_projectile_move;
 procedure player_projectile_draw;
@@ -16,50 +46,69 @@ uses
     bz_audio,
     bz_globals,
     bz_projectile,
-    bz_robot;
+    bz_robot,
+    bz_robot_projectile;
+
+const
+    // Horizontal spawn offset relative to Player.x for each firing direction
+    PLAYER_BULLET_SPAWN_X: array[0..8] of shortint = (
+        6,      // dirUp
+        5,      // dirDown
+        6,      // dirRight
+       -2,      // dirLeft
+        7,      // dirUpRight
+        7,      // dirDownRight
+       -1,      // dirUpLeft
+       -1,      // dirDownLeft
+        0       // dirNone
+    );
+
+    // Vertical spawn offset relative to Player.y for each firing direction
+    PLAYER_BULLET_SPAWN_Y: array[0..8] of shortint = (
+        2,      // dirUp
+        6,      // dirDown
+        3,      // dirRight
+        3,      // dirLeft
+       -1,      // dirUpRight
+        6,      // dirDownRight
+       -1,      // dirUpLeft
+        6,      // dirDownLeft
+        0       // dirNone
+    );
+
+// ============================================================================
+// SECTION 1 - FIRING AND MOVEMENT
+// ============================================================================
 
 {------------------------------------------------------------------------------
     player_projectile_fire
 
-    Attempts to fire a player projectile.
-
-    Player projectiles are restricted to projectile slots 5 and 6.
-    The first available slot is initialized and fired.
+    Fire at most one shot per update. Start the cooldown and play the
+    laser sound only after securing a free player slot.
 ------------------------------------------------------------------------------}
 procedure player_projectile_fire;
 var
-    i, spawnX, spawnY : byte;
+    i: byte;
 begin
-    // Exit if the player is not in firing state or still cooling down from the previous shot
     if (Player.state <> psFiring) or (PlayerBulletCooldown > 0) then Exit;
 
-    // Search only the projectile slots reserved for player bullets
     for i := PLAYER_BULLET_FIRST to PLAYER_BULLET_LAST do
     begin
-        // Check if this projectile slot is available
-        if Projectiles[i]^.projectileType = ptNone then
+        if projectileType[i] = byte(ptNone) then
         begin
+            // Direction determines both the muzzle offset and the missile graphic.
+            projectileType[i]      := byte(ptPlayerBullet);
+            projectileDirection[i] := byte(Player.dir);
+            projectileX[i]         := Player.x + PLAYER_BULLET_SPAWN_X[Player.dir];
+            projectileY[i]         := Player.y + PLAYER_BULLET_SPAWN_Y[Player.dir];
 
-            // Initialize this projectile slot as a player bullet
-            Projectiles[i]^.projectileType  := ptPlayerBullet;
+            // A Y value of 255 means there is no previous image to erase.
+            projectileOldY[i]      := 255;
+            projectileMoveCount[i] := 0;
 
-            // Calculate the bullet's starting position based on player direction
-            spawnX := byte(shortint(Player.x) + PLAYER_BULLET_SPAWN_X[Player.dir]);
-            spawnY := byte(shortint(Player.y) + PLAYER_BULLET_SPAWN_Y[Player.dir]);
-            
-            // Activate this projectile slot
-            Projectiles[i]^.direction       := Player.dir;
-            Projectiles[i]^.x               := spawnX;
-            Projectiles[i]^.y               := spawnY;
-            Projectiles[i]^.oldY            := 255;
-            Projectiles[i]^.moveCount       := 0;
-
-            // Set the cooldown before the player can fire again
             PlayerBulletCooldown := PLAYER_BULLET_COOLDOWN;
-
             audio_play_sound(SND_PLAYER_LASER);
 
-            // Only fire one projectile
             Break;
         end;
     end;
@@ -68,8 +117,8 @@ end;
 {------------------------------------------------------------------------------
     player_projectile_move
 
-    Moves all active player bullets in their current direction.
-    Bullets that leave the playable area are deactivated.
+    Advance each player shot at the fast speed. If it leaves the playfield,
+    erase the last visible image before releasing the slot.
 ------------------------------------------------------------------------------}
 procedure player_projectile_move;
 var
@@ -77,7 +126,8 @@ var
 begin
     for i := PLAYER_BULLET_FIRST to PLAYER_BULLET_LAST do
     begin
-        if Projectiles[i]^.projectileType <> ptPlayerBullet then Continue;
+        if projectileType[i] <> byte(ptPlayerBullet) then Continue;
+
         if not projectile_advance(i, true) then
         begin
             player_projectile_erase(i);
@@ -86,176 +136,129 @@ begin
     end;
 end;
 
+// ============================================================================
+// SECTION 2 - MISSILE DRAWING AND ERASURE
+// ============================================================================
+
 {------------------------------------------------------------------------------
     player_projectile_draw
 
-    Erases the previous position of each player bullet and draws active
-    player bullets using hardware missiles M2 and M3.
-
-    Projectile slot 5 maps to M2.
-    Projectile slot 6 maps to M3.
+    Redraw the four scanlines on the first draw or a change in Y.
+    Horizontal movement only requires a hardware position update.
 ------------------------------------------------------------------------------}
 procedure player_projectile_draw;
 var
     i             : byte;      // Projectile pool index
-    missile       : byte;      // Hardware missile index (2 or 3)
-    shift         : byte;
-    mask          : byte;
+    missile       : byte;      // Hardware missile index (M2 or M3)
+    shift         : byte;      // Missile graphics bit offset
+    mask          : byte;      // Mask to preserve other missiles
     bulletGraphic : byte;      // Shifted missile graphics data
-    p, f          : ^byte;     // PMG memory and graphics-data pointers
+    p, f          : ^byte;     // PMG memory and sprite data pointers
 begin
-    // Process the two projectile slots reserved for player bullets
     for i := PLAYER_BULLET_FIRST to PLAYER_BULLET_LAST do
     begin
-      
-        // Draw only active player bullets
-        if Projectiles[i]^.projectileType = ptPlayerBullet then
+        if projectileType[i] <> byte(ptPlayerBullet) then Continue;
+
+        // Convert the projectile pool index to a hardware missile number.
+        missile := PLAYER_BULLET_FIRST_MISSILE + (i - PLAYER_BULLET_FIRST);
+
+        if projectileY[i] <> projectileOldY[i] then
         begin
+            player_projectile_erase(i);
 
-            // Convert projectile slot 5/6 into hardware missile 2/3
-            missile := PLAYER_BULLET_FIRST_MISSILE + (i - PLAYER_BULLET_FIRST);
-            mask    := MISSILE_MASKS[missile];
-            shift   := MISSILE_SHIFT[missile];
+            // Clear this missile's two bits and align its replacement pixels.
+            mask  := MISSILE_MASKS[missile];
+            shift := MISSILE_SHIFT[missile];
 
-            p := pointer(PMG_BASE + PMG_OFFSET_MX + Projectiles[i]^.y);
-            f := Missiles[Projectiles[i]^.direction];
+            p := pointer(PMG_BASE + PMG_OFFSET_MX + projectileY[i]);
+            f := Missiles[projectileDirection[i]];
 
-            // Only erase and redraw the bullet if it has moved vertically
-            if Projectiles[i]^.y <> Projectiles[i]^.oldY then
-            begin
-                player_projectile_erase(i);
-                
-                bulletGraphic := f^ shl shift;
-                p^ := (p^ and mask) or bulletGraphic;                
-                inc(p); inc(f);
+            // Keep the four writes unrolled to avoid loop overhead per shot.
+            bulletGraphic := f[0] shl shift;
+            p[0] := (p[0] and mask) or bulletGraphic;
 
-                bulletGraphic := f^ shl shift;
-                p^ := (p^ and mask) or bulletGraphic;
-                inc(p); inc(f);
+            bulletGraphic := f[1] shl shift;
+            p[1] := (p[1] and mask) or bulletGraphic;
 
-                bulletGraphic := f^ shl shift;
-                p^ := (p^ and mask) or bulletGraphic;
-                inc(p); inc(f);
-                
-                bulletGraphic := f^ shl shift;
-                p^ := (p^ and mask) or bulletGraphic;
-            end;
+            bulletGraphic := f[2] shl shift;
+            p[2] := (p[2] and mask) or bulletGraphic;
 
-            // Set the horizontal position of the hardware missile
-            PMG_hposm[missile] := Projectiles[i]^.x;
+            bulletGraphic := f[3] shl shift;
+            p[3] := (p[3] and mask) or bulletGraphic;
 
-            //Projectiles[i]^.oldX := Projectiles[i]^.x;
-            Projectiles[i]^.oldY := Projectiles[i]^.y;
+            // Remember the scanlines to erase after the next vertical move.
+            projectileOldY[i] := projectileY[i];
         end;
+
+        // Update X even when the scanline data did not change.
+        PMG_hposm[missile] := projectileX[i];
     end;
 end;
 
 {------------------------------------------------------------------------------
     player_projectile_erase
 
-    Erases the previous graphics for one player bullet from PMG memory.
-
-    Projectile slots 5 and 6 map to hardware missiles M2 and M3.
+    Clear only the selected missile's bits at the last drawn Y.
+    Leave the slot active so the caller can redraw or release it.
 ------------------------------------------------------------------------------}
 procedure player_projectile_erase(projectileNum: byte);
 var
-    missile : byte;      // Hardware missile index (2 or 3)
-    mask    : byte;      // Missile mask
-    p       : ^byte;     // Pointer to missile graphics memory
+    missile : byte;     // Hardware missile index (M2 or M3)
+    mask    : byte;     // Mask to preserve other missiles
+    p       : ^byte;    // PMG memory pointer
 begin
-    
-    // Prevents accessing an invalid previous position
-    if Projectiles[projectileNum]^.oldY = 255 then Exit;
-    
-    // Make sure this is a valid player bullet slot
-    if (projectileNum >= PLAYER_BULLET_FIRST) and (projectileNum <= PLAYER_BULLET_LAST) then
-    begin
-        // Convert projectile slot 5/6 to hardware missile M2/M3 and grab the mask
-        missile := PLAYER_BULLET_FIRST_MISSILE + (projectileNum - PLAYER_BULLET_FIRST);
-        mask    := MISSILE_MASKS[missile];
+    if (projectileNum < PLAYER_BULLET_FIRST) or
+       (projectileNum > PLAYER_BULLET_LAST) then Exit;
 
-        // Point to the beginning of the previous bullet graphics
-        p := pointer(PMG_BASE + PMG_OFFSET_MX + Projectiles[projectileNum]^.oldY);
+    // A new shot may leave the playfield before its first draw.
+    if projectileOldY[projectileNum] = 255 then Exit;
 
-        // Clear this missile's bits from four PMG scanlines
-        p^ := p^ and mask; inc(p);
-        p^ := p^ and mask; inc(p);
-        p^ := p^ and mask; inc(p);
-        p^ := p^ and mask;
+    missile := PLAYER_BULLET_FIRST_MISSILE + (projectileNum - PLAYER_BULLET_FIRST);
+    mask := MISSILE_MASKS[missile];
+    p := pointer(PMG_BASE + PMG_OFFSET_MX + projectileOldY[projectileNum]);
 
-    end;
+    // Match the four unrolled scanlines in player_projectile_draw.
+    p[0] := p[0] and mask;
+    p[1] := p[1] and mask;
+    p[2] := p[2] and mask;
+    p[3] := p[3] and mask;
 end;
+
+// ============================================================================
+// SECTION 3 - COLLISION DETECTION
+// ============================================================================
 
 {------------------------------------------------------------------------------
     player_projectile_check_collisions
 
-    Checks active player bullets for collisions using the GTIA missile-to-
-    playfield collision registers.
-
-    Projectile slots 5 and 6 map to hardware missiles M2 and M3.
+    Remove a shot on any playfield hit. A PF0 hit also triggers a robot
+    bounds check. The main loop clears the GTIA collision latches after
+    all collision handlers have read them.
 ------------------------------------------------------------------------------}
 procedure player_projectile_check_collisions;
 var
-    i                 : byte;      // Projectile pool index
-    missile           : byte;      // Hardware missile index (M2 or M3)
-    collisionValue    : byte;      // Collision bits reported by GTIA
-    translatedBulletX : byte;      // Bullet X translated to bitmap coordinates
-    translatedBulletY : byte;      // Bullet Y translated to bitmap coordinates
+    i              : byte;      // Projectile pool index
+    collisionValue : byte;      // GTIA playfield collision bits
+    // GTIA missile-to-playfield collision registers M0PF through M3PF.
+    missilePF      : array[0..3] of byte absolute $D000;
 begin
-    // Process only the projectile slots reserved for player bullets
     for i := PLAYER_BULLET_FIRST to PLAYER_BULLET_LAST do
     begin
-        // Only check active player bullets
-        if Projectiles[i]^.projectileType = ptPlayerBullet then
-        begin
-            // Convert projectile slot 5/6 to hardware missile M2/M3
-            missile := PLAYER_BULLET_FIRST_MISSILE + (i - PLAYER_BULLET_FIRST);
+        if projectileType[i] <> byte(ptPlayerBullet) then Continue;
 
-            // Read the collision bits for this hardware missile
-            asm
-                ldy missile               // Load the missile index (0-3) into the Y register
-                lda $D000,y               // Read hardware collision register (m0pf + Y)
-                sta collisionValue        // Store the result back into your Pascal variable
-            end;
+        collisionValue := missilePF[PLAYER_BULLET_FIRST_MISSILE +
+                                    (i - PLAYER_BULLET_FIRST)];
+        if collisionValue = 0 then Continue;
 
-            // Continue only if the bullet hit part of the playfield
-            if collisionValue <> 0 then
-            begin
-                // Translate PMG coordinates into bitmap/playfield coordinates
-                translatedBulletX := Projectiles[i]^.x - PMG_X_ORIGIN;
-                translatedBulletY := Projectiles[i]^.y - PMG_Y_ORIGIN;
+        player_projectile_erase(i);
 
-                // Remove the bullet from PMG memory
-                player_projectile_erase(i);
+        // Robots use PF0. Convert PMG coordinates to the maze's pixel origin.
+        if (collisionValue and PF0_MASK) <> 0 then
+            robot_destroy(projectileX[i] - PMG_X_ORIGIN,
+                          projectileY[i] - PMG_Y_ORIGIN,
+                          MISSILE_WIDTH, MISSILE_HEIGHT);
 
-                // Return this projectile slot to the available pool
-                projectile_reset(i);
-
-                // PF0 contains the software-drawn robots
-                if (collisionValue and PF0_MASK) <> 0 then
-                begin
-                    robot_destroy(translatedBulletX, translatedBulletY, MISSILE_WIDTH, MISSILE_HEIGHT);
-                end;
-
-                // PF1 collision
-                if (collisionValue and PF1_MASK) <> 0 then
-                begin
-                    // Currently no action
-                end;
-
-                // PF2 collision
-                if (collisionValue and PF2_MASK) <> 0 then
-                begin
-                    // Currently no action
-                end;
-
-                // PF3 contains the maze/walls
-                if (collisionValue and PF3_MASK) <> 0 then
-                begin
-                    // Bullet is already destroyed above
-                end;
-            end;
-        end;
+        projectile_reset(i);
     end;
 end;
 

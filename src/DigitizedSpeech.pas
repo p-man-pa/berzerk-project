@@ -1,32 +1,54 @@
-{------------------------------------------------------------------------------
-  DigitizedSpeech.pas
-  Atari 8-bit digitized audio playback in Mad Pascal and 6502 assembly
+{==============================================================================
+    BERZERK - Atari 8-bit
 
-  Developed by Paul Manili (p_man_pa)
+    File        : DigitizedSpeech.pas
+    Author      : Paul Manili (p_man_pa)
+    Compiler    : Mad Pascal
+    Platform    : Atari 8-bit / MOS 6502
 
-  Uses POKEY volume-only output for unsigned 4-bit mono PCM. Each byte holds
-  two samples, high nibble first. The input buffer contains no file header.
+    Description:
+        Plays headerless unsigned 4-bit mono PCM through POKEY volume-only
+        output. Each byte holds two samples, high nibble first. All lengths
+        are byte counts.
 
-  PlaySpeech   Blocks the caller and uses WSYNC to time POKEY channel 1.
-  StartSpeech  Plays in the background using POKEY timer 2 and channel 2.
-  StopSpeech   Ends background playback and restores the previous IRQ vector.
+    Responsibilities:
+        - PlaySpeech blocks the caller and uses WSYNC to pace channel 1.
+        - StartSpeech streams audio on channel 2 using timer 2 interrupts.
+        - StopSpeech releases timer 2 and restores the previous IRQ vector.
 
-  The player modifies its own instructions, so it must execute from RAM.
-  Background playback hooks VIMIRQ ($0216). Keep the sample visible to the
-  CPU during interrupts, including when the OS ROM is temporarily enabled.
-------------------------------------------------------------------------------}
+    Dependencies:
+        Both playback paths patch instruction operands and must run in RAM.
+        Keep background samples readable until playback stops, including
+        while the OS ROM is mapped in. The title screen uses this path.
+
+    Hardware:
+        $0010  POKMSK, the OS shadow of the POKEY interrupt enable mask
+        $0216  VIMIRQ, the IRQ vector saved and restored by this unit
+        $D201  AUDC1, blocking output
+        $D202  AUDF2, timer 2 divisor
+        $D203  AUDC2, background output shared with the robot laser
+        $D209  STIMER, restarts the POKEY timers
+        $D20E  IRQEN on write, active-low IRQST on read
+        $D40A  WSYNC, waits for the next scanline
+        $D40E  NMIEN, controls vertical blank and display list interrupts
+==============================================================================}
 
 unit DigitizedSpeech;
 
 interface
 
-// Lower values play faster. Use 7 for 8 kHz or 15 for 4 kHz.
-var SpeechTimer: byte = 7;
+// StartSpeech reads this divisor at startup. With the standard POKEY clock,
+// 7 gives about 8 kHz and 15 gives about 4 kHz. PlaySpeech uses fixed timing.
+var
+  SpeechTimer: byte = 7;
+  // Read-only status for callers, cleared by the IRQ or StopSpeech.
+  [volatile] SpeechActive: boolean = false;
 
-// Pause the game until the sample finishes playing.
+// Blocking playback leaves only vertical blank NMIs enabled. A caller
+// that depends on display list interrupts must re-enable them afterward.
 procedure PlaySpeech(sampleAddr, byteCount: word); assembler;
 
-// Play the sample in the background. Keep POKEY channel 2 free.
+// Reserve channel 2 for background audio. A zero byte count is ignored.
 procedure StartSpeech(sampleAddr, byteCount: word); assembler;
 
 // Stop background speech and restore the previous IRQ vector.
@@ -36,13 +58,13 @@ implementation
 
 var
   savedIRQ: word;
-  installed: byte = 0;
 
 {------------------------------------------------------------------------------
     StopSpeech
 
     Stops timer 2 interrupts, restores the original IRQ vector and
-    turns off POKEY channel 2.
+    silences POKEY channel 2. Repeated calls are harmless. The previous
+    channel frequency and volume are not restored.
 ------------------------------------------------------------------------------}
 procedure StopSpeech; assembler;
 asm {
@@ -50,7 +72,7 @@ asm {
   sei
 
   // Leave the IRQ vector alone if speech has already stopped.
-  lda installed
+  lda SpeechActive
   beq stopped
   lda $10
   and #$FD
@@ -59,7 +81,7 @@ asm {
   mwa savedIRQ $0216
   lda #0
   sta $D203
-  sta installed
+  sta SpeechActive
 stopped
   plp
 };
@@ -68,24 +90,32 @@ end;
 {------------------------------------------------------------------------------
     StartSpeech
 
-    Plays the sample while the game is running. Calling this again
-    starts the new sample immediately.
+    Start or replace background playback. Ignore empty requests and leave
+    an existing sample running. If another handler already owns timer 2,
+    return without changing its vector or interrupt mask.
 
-    Uses POKEY timer 2 with the standard 64 kHz clock.
+    Keep channel 2 free until StopSpeech or natural completion. Starting a
+    sample writes STIMER, restarting all POKEY timers. The IRQ handles one
+    nibble per tick and chains unrelated interrupts to the saved vector.
 ------------------------------------------------------------------------------}
 procedure StartSpeech(sampleAddr, byteCount: word); assembler;
 asm {
   php
   sei
 
-  // Save the IRQ vector once. Leave timer 2 alone if it is in use.
-  lda installed
+  // Check both bytes before claiming timer 2 or interrupting a sample.
+  lda byteCount
+  ora byteCount+1
+  beq done
+
+  // Save the IRQ vector only on the first start.
+  lda SpeechActive
   bne restart
   lda $10
   and #2
   bne done
   mwa $0216 savedIRQ
-  inc installed
+  inc SpeechActive
 
   // Disable timer 2 while setting up the sample.
 restart
@@ -96,9 +126,6 @@ restart
   lda #0
   sta $D203
   sta phase+1
-  lda byteCount
-  ora byteCount+1
-  beq done
 
   // Save the address just past the last byte of the sample.
   clc
@@ -126,7 +153,6 @@ done
   plp
   rts
 
-
   // Handle timer 2 here and pass other IRQs to the original handler.
 tick
   pha
@@ -137,11 +163,14 @@ tick
 chain
   jmp $FFFF
 
-  // Clear the timer 2 interrupt.
+  // Acknowledge timer 2 by clearing its enable bit. Leave the shadow
+  // intact so each sample path can re-enable the timer from POKMSK.
 audio
   lda $10
   and #$FD
   sta $D20E
+  // The immediate operand holds the phase between interrupts.
+  // 0 fetches a byte, 1 plays its low nibble, and $FF ends playback.
 phase
   lda #0
   bmi silence
@@ -188,11 +217,12 @@ endHigh
   pla
   rti
 
-  // Restore the original IRQ vector and silence channel 2.
+  // The last nibble has played for one tick. Timer 2 is already disabled
+  // in hardware. Update the shadow, release the vector and mute the channel.
 silence
   mwa savedIRQ $0216
   lda #0
-  sta installed
+  sta SpeechActive
   lda $10
   and #$FD
   sta $10
@@ -203,12 +233,16 @@ silence
 };
 end;
 
-
 {------------------------------------------------------------------------------
     PlaySpeech
 
-    Plays the entire sample on POKEY channel 1 before returning
-    to the game. Uses WSYNC to time each sample.
+    Play two samples per byte on channel 1, waiting two scanlines per
+    sample. A zero length returns without touching the hardware.
+
+    Nonempty playback disables IRQs and ANTIC NMIs. PLP restores the CPU
+    flags, but NMIEN is explicitly set to $40 on exit. This enables vertical
+    blank interrupts only. Restore the display list interrupt before waiting
+    for RobotRenderReady if this routine is used during gameplay.
 ------------------------------------------------------------------------------}
 procedure PlaySpeech(sampleAddr, byteCount: word); assembler;
 asm {
@@ -220,7 +254,7 @@ asm {
   txa
   pha
   lda #0
-  sta $D40E       ; suspend OS vertical blank during playback
+  sta $D40E       ; disable ANTIC NMIs during playback
   mwa sampleAddr fetch+1
 
   // Save the packed byte in X and play the high nibble first.
@@ -273,8 +307,3 @@ finished
 end;
 
 end.
-
-
-
-
-

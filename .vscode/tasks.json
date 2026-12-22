@@ -4,7 +4,7 @@
         {
             "label": "Mad Pascal: Debug / Run",
             "type": "shell",
-            "command": "& '${workspaceFolder}/zbuild.bat' '${workspaceFolder}/src/berzerk.pas' debug 2>&1 | Tee-Object -FilePath '${workspaceFolder}/bin/build-debug.log'; exit $LASTEXITCODE",
+            "command": "& '${workspaceFolder}/.vscode/zbuild.bat' '${workspaceFolder}/src/berzerk.pas' debug 2>&1 | Tee-Object -FilePath '${workspaceFolder}/bin/build-debug.log'; exit $LASTEXITCODE",
             "options": {
                 "cwd": "${workspaceFolder}",
                 "shell": {
@@ -12,10 +12,7 @@
                     "args": ["-NoProfile", "-Command"]
                 }
             },
-            "group": {
-                "kind": "build",
-                "isDefault": true
-            },
+            "group": "build",
             "presentation": {
                 "echo": false,
                 "reveal": "always",
@@ -28,9 +25,9 @@
             "problemMatcher": []
         },
         {
-            "label": "Mad Pascal: Release Build",
+            "label": "Mad Pascal: Release / Run",
             "type": "shell",
-            "command": "& '${workspaceFolder}/zbuild.bat' '${workspaceFolder}/src/berzerk.pas' release 2>&1 | Tee-Object -FilePath '${workspaceFolder}/bin/build-release.log'; exit $LASTEXITCODE",
+            "command": "& '${workspaceFolder}/.vscode/zbuild.bat' '${workspaceFolder}/src/berzerk.pas' release 2>&1 | Tee-Object -FilePath '${workspaceFolder}/bin/build-release.log'; exit $LASTEXITCODE",
             "options": {
                 "cwd": "${workspaceFolder}",
                 "shell": {

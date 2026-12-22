@@ -1,3 +1,26 @@
+{==============================================================================
+    BERZERK - Atari 8-bit
+
+    File        : bz_robot_render.pas
+    Author      : Paul Manili (p_man_pa)
+    Compiler    : Mad Pascal
+    Platform    : Atari 8-bit / MOS 6502
+
+    Description:
+        Draws the XOR operations queued by robot_pre_render in bz_robot.
+
+    Responsibilities:
+        - Erase and draw full robots and explosions in queue order.
+        - Update only the eye scanline when a standing robot looks around.
+
+    Dependencies:
+        bz_globals supplies the render queues and sprite dimensions.
+
+    Notes:
+        The main loop waits for RobotRenderReady before calling robot_render.
+        Keep the byte operations unrolled to limit work in the drawing window.
+        If sprite widths change, update the unrolled operations as well.
+==============================================================================}
 unit bz_robot_render;
 
 interface
@@ -12,37 +35,37 @@ uses
 {------------------------------------------------------------------------------
     robot_render
 
-    Renders all queued full robot XOR operations.
+    Process full sprites first, then eye updates. XORing the same sprite
+    at the same address a second time restores the underlying pixels.
 
-    All screen and sprite address calculations have already been performed
-    by robot_pre_render(). Each queue entry represents one complete
-    11-scanline XOR operation.
+    For full sprites, X counts remaining scanlines and Y indexes all bytes
+    from a fixed sprite address. Y also offsets the screen address, so each
+    row advances screenPtr by the screen stride minus the sprite row width.
+    The entire sprite must fit within the 8-bit Y index.
 ------------------------------------------------------------------------------}
 procedure robot_render();
 var
-    q, line: byte;
+    q         : byte;
     screenPtr : PByte register;
     spritePtr : PByte register;
 begin
-    
-    { FULL ROBOT RENDER QUEUE }
+    // Full sprites. Check the count before entering each repeat loop.
     if robotFullRenderCount > 0 then
     begin
-        for q := 0 to (robotFullRenderCount - 1) do
-        begin 
-            // Pull pre-calculated pointers
+        q := 0;
+        repeat
             screenPtr := robotFullRenderScreenPtr[q];
             spritePtr := robotFullRenderSpritePtr[q];
 
             if robotFullRenderExplosion[q] then
             begin
 
+                // Explosion frames occupy five bytes per scanline.
                 asm {
-                    ldx #16
-
-                explode_draw_line:
+                    ldx #bz_globals.ROBOT_EXPLOSION_HEIGHT
                     ldy #0
 
+                explode_draw_line:
                     lda (screenPtr),y
                     eor (spritePtr),y
                     sta (screenPtr),y
@@ -67,17 +90,12 @@ begin
                     eor (spritePtr),y
                     sta (screenPtr),y
 
-                    clc
-                    lda spritePtr
-                    adc #5
-                    sta spritePtr
-                    bcc explode_sprite_ok
-                    inc spritePtr+1
+                    iny
 
-                explode_sprite_ok:
+                    ; Account for the five bytes already advanced by Y.
                     clc
                     lda screenPtr
-                    adc #40
+                    adc #(bz_globals.SCREEN_BYTES_X-bz_globals.ROBOT_EXPLOSION_BYTES)
                     sta screenPtr
                     bcc explode_screen_ok
                     inc screenPtr+1
@@ -91,12 +109,12 @@ begin
             else
             begin
 
+                // Robot frames occupy three bytes per scanline.
                 asm {
-                    ldx #11
-
-                draw_line:
+                    ldx #bz_globals.ROBOT_HEIGHT
                     ldy #0
 
+                draw_line:
                     lda (screenPtr),y
                     eor (spritePtr),y
                     sta (screenPtr),y
@@ -111,16 +129,12 @@ begin
                     eor (spritePtr),y
                     sta (screenPtr),y
 
-                    clc
-                    lda spritePtr
-                    adc #3
-                    sta spritePtr
-                    bcc sprite_ok
-                    inc spritePtr+1
-                sprite_ok:
+                    iny
+
+                    ; Account for the three bytes already advanced by Y.
                     clc
                     lda screenPtr
-                    adc #40
+                    adc #(bz_globals.SCREEN_BYTES_X-bz_globals.ROBOT_BYTES)
                     sta screenPtr
                     bcc screen_ok
                     inc screenPtr+1
@@ -131,20 +145,16 @@ begin
 
                 };
             end;
-        end;
 
+            Inc(q);
+        until q = robotFullRenderCount;
     end;
 
-    { -------------------------------------------------------------------------
-      EYE-ONLY RENDER QUEUE
-      Pointers already reference the second scanline, so there are no
-      address calculations or pointer advances here.
-      ------------------------------------------------------------------------- }
+    // Eye updates. Both pointers already address the second scanline.
     if robotEyeRenderCount > 0 then
     begin
-        for q := 0 to (robotEyeRenderCount - 1) do
-        begin
-            // Pull pre-calculated eye pointers
+        q := 0;
+        repeat
             screenPtr := robotEyeRenderScreenPtr[q];
             spritePtr := robotEyeRenderSpritePtr[q];
 
@@ -165,7 +175,9 @@ begin
                 eor (spritePtr),y
                 sta (screenPtr),y
             };
-        end;
+
+            Inc(q);
+        until q = robotEyeRenderCount;
     end;
     
 end;

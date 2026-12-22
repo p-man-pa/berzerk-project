@@ -1,10 +1,36 @@
+{==============================================================================
+    BERZERK - Atari 8-bit
+
+    File        : berzerk.pas
+    Author      : Paul Manili (p_man_pa)
+    Compiler    : Mad Pascal
+    Platform    : Atari 8-bit / MOS 6502
+
+    Description:
+        Main program for the title screen, gameplay and round transitions.
+
+    Responsibilities:
+        - Initialize the hardware and restore it after the title screen.
+        - Start each round and coordinate player, robot and Otto updates.
+        - Synchronize robot drawing with the display list interrupt.
+        - Resolve collisions, maze exits, bonuses and remaining lives.
+
+    Dependencies:
+        The uses list below identifies the Atari libraries and game units.
+
+    Notes:
+        The outer loop starts a new game, the middle loop starts each round
+        and the inner loop runs until the player dies or leaves the maze.
+==============================================================================}
+
 program Berzerk;
 
-// Enable extra 8K of ROM space for the game
+// Use RAM under the OS ROM and supply a custom character set.
 {$DEFINE ROMOFF}
 {$DEFINE NOROMFONT}
+{$R speech.rc}
 
-{$librarypath '../'}
+{$librarypath 'C:\Users\pmani\OneDrive\Archive\GameDev\Atari-Dev\mp.1.7.8\blibs\'}
 
 uses
     atari,
@@ -24,196 +50,169 @@ uses
     bz_robot_projectile,
     bz_robot_render,
     bz_scoring,
+    bz_high_scores,
     bz_title;
 
-// --------------------------------------------------
-// Initialize Game
-// --------------------------------------------------
+// ============================================================================
+// SECTION 1 - GAME AND ROUND SETUP
+// ============================================================================
+
+{------------------------------------------------------------------------------
+    game_init
+
+    Set up the display, sound, player/missile graphics and HUD font.
+    Run once at startup and again after the title screen changes the
+    hardware settings.
+------------------------------------------------------------------------------}
 procedure game_init;
 begin
-    init_display();     // Initialize display and graphics
-    init_audio();       // Initialize sound
-    init_pmg();         // Initialize player/missile graphics
-    init_charset();     // Load custom HUD character set
+    init_display();
+    init_audio();
+    init_pmg();
+    init_charset();
 end;
 
-// --------------------------------------------------
-// Show Title Screen
-// --------------------------------------------------
-procedure game_show_title_screen;
-begin
-    title_show();
-    title_cycle_colors();
-    game_init();
-    GameState := GAME_STATE_START;
-end;
+{------------------------------------------------------------------------------
+    game_start_round
 
-// --------------------------------------------------
-// Start the game
-// --------------------------------------------------
-procedure game_start;
-begin
-    player_init();
-    projectile_init();
-    GameState := GAME_STATE_START_ROUND;
-end;
-
-// --------------------------------------------------
-// Start a new round
-// --------------------------------------------------
+    Prepare a fresh maze, reset projectiles and show the player's starting
+    position. Enter the playing state once all actors are ready.
+------------------------------------------------------------------------------}
 procedure game_start_round;
 begin
     GenerateMaze();
-    //debug_draw_room_bounds();
     player_init_round();
     projectile_reset_all();
-    hud_update(@Player.score, @Player.lives, @Player.level, @Player.bonus);    
+    hud_update();
+
+    // Show the player before the robots appear.
     player_draw();
     player_blink();
+
+    // Otto's spawn delay depends on the robot count set by robot_spawn.
     robot_spawn();
-    otto_init(); // must be called after robot_spawn() to set Otto's spawn timer based on the number of robots
+    otto_init();
+
     GameState := GAME_STATE_PLAYING;
 end;
 
-// --------------------------------------------------
-// Update Game
-// --------------------------------------------------
+// ============================================================================
+// SECTION 2 - FRAME UPDATE AND DRAWING
+// ============================================================================
+
+{------------------------------------------------------------------------------
+    game_update
+
+    Advance the game by one update. Build the robot render queues before
+    game_draw waits for the display interrupt.
+------------------------------------------------------------------------------}
 procedure game_update;
 begin
 {$IFDEF DEBUG}
+    // The display interrupt samples this counter to measure update rate.
     Inc(DebugUpdateCount);
 {$ENDIF}
+
+    // Update the cooldown before checking whether the player can fire.
     if PlayerBulletCooldown > 0 then dec(PlayerBulletCooldown);
     player_read_input();
-    player_move();                  
+    player_move();
     player_projectile_fire();
     player_projectile_move();
     player_animate();
 
-    // Freeze robots at the beginning of the round
+    // The opening delay holds robot movement and firing, but not animation.
     if RobotStartDelay > 0 then
-    begin
-        Dec(RobotStartDelay);
-        RobotMovedIndex := $FF;
-    end
+        Dec(RobotStartDelay)
     else
     begin
-        // Update robot movement
-        robot_move();                          // move one robot
+        robot_move();
         robot_projectile_fire();
-        robot_projectile_move();         
+        robot_projectile_move();
     end;
-    robot_animate();
 
-    // Update Otto's spawn countdown, movement, and bouncing as needed
+    robot_animate();
     otto_move();
 
-    // Calculate all robot screen/sprite pointers and build the full-render and eye-render queues.
     robot_pre_render();
 end;
 
-// --------------------------------------------------
-// Draw Game
-// --------------------------------------------------
+{------------------------------------------------------------------------------
+    game_draw
+
+    Update player/missile graphics, then apply the queued robot XOR
+    operations to the playfield during the rendering window.
+------------------------------------------------------------------------------}
 procedure game_draw;
 begin
-    player_draw();                              // Draw player sprite
-    player_projectile_draw();                   // Draw player projectile sprite
-    robot_projectile_draw();                    // Draw robot projectile sprites
-    otto_draw();                                // Draw Otto sprite
+    player_draw();
+    player_projectile_draw();
+    robot_projectile_draw();
+    otto_draw();
 
-    RobotRenderReady := 0;                      // Clear synchronization signal for robot rendering
-    while RobotRenderReady = 0 do begin end;    // Wait for the DLI synchronization signal
-    RobotRenderReady := 0;                      // Clear synchronization signal
-    
-    robot_render();                            // Render all robots to screen memory                 
+    // Discard any earlier signal. The next display list interrupt in
+    // bz_display sets RobotRenderReady when drawing can begin.
+    RobotRenderReady := 0;
+    while RobotRenderReady = 0 do begin end;
+    robot_render();
 end;
 
-
-/////////////////////////////////////////////////////////////////
-///////////////////// MAIN PROGRAM //////////////////////////////
-/////////////////////////////////////////////////////////////////
+// ============================================================================
+// SECTION 3 - MAIN PROGRAM
+// ============================================================================
 
 begin
-
     game_init();
 
-    repeat 
-        GameState   := GAME_STATE_TITLE;
+    // Clear the session table only once, never during a display reset.
+    high_scores_init;
+    repeat
+        title_show();
+        title_cycle_colors();
 
-        // main game loop
+        // Restore gameplay hardware before resetting the player's statistics.
+        game_init();
+        player_init();
+
+        // Start a fresh round after each maze exit or lost life.
         repeat
+            game_start_round();
 
-            // Update and draw game based on current state
-            case GameState of
+            // Run one update and draw pass before checking collisions.
+            repeat
+                game_update();
+                game_draw();
+                audio_update();
 
-                GAME_STATE_TITLE:
-                begin
-                    game_show_title_screen();
-                end;
+                // Keep the hardware collision latches intact until every
+                // collision handler has had a chance to read them.
+                player_projectile_check_collisions();
+                player_check_collisions();
+                robot_check_collisions();
+                robot_projectile_check_collisions();
+                otto_check_collisions();
+                PMG_hitclr := 0;
 
-                GAME_STATE_START:
-                begin
-                    game_start();                    
-                end;
+                // A maze exit takes priority over death on the same update.
+                if player_exited_maze() then
+                    GameState := GAME_STATE_WIN;
 
-                GAME_STATE_START_ROUND:
-                begin
-                    game_start_round();
-                end;
+            until (GameState <> GAME_STATE_PLAYING);
 
-                GAME_STATE_DEAD:
-                begin
-                    PMG_Clear();
-                    audio_stop_sound();
-                    GameState := GAME_STATE_OVER;
-                    Dec(Player.lives);
-                    if Player.lives > 0 then GameState := GAME_STATE_START_ROUND;
-                end;
+            // Keep earned life notifications queued across the bonus tones.
+            PMG_Clear();
+            audio_end_round();
 
-                GAME_STATE_WIN:
-                begin
-                    PMG_Clear();
-                    audio_stop_sound();
-                    player_add_score(Player.bonus);
-                    GameState := GAME_STATE_START_ROUND;                
-                end;
+            // Escaping earns the maze bonus. Death costs one life.
+            if GameState = GAME_STATE_WIN then
+                player_award_bonus()
+            else
+                Dec(Player.lives);
 
-                GAME_STATE_OVER:
-                begin
-                end;
+        until (Player.lives = 0);
 
-                GAME_STATE_PLAYING:
-                begin
-                    game_update();
-                    game_draw();
-                    audio_update(); 
+        high_scores_show(true);
 
-                    { -------------------------------------------------- }
-                    { COLLISIONS                                         }
-                    { -------------------------------------------------- }
-
-                    player_projectile_check_collisions();            
-                    player_check_collisions();
-                    robot_check_collisions();
-                    robot_projectile_check_collisions();       
-                    PMG_hitclr := 0;    // Clear hardware collision registers
-
-                    { -------------------------------------------------- }
-                    { CHECK FOR MAZE EXIT                                }
-                    { -------------------------------------------------- }
-                    
-                    if player_exited_maze() then
-                    begin
-                        GameState := GAME_STATE_WIN;
-                    end;
-
-                end;
-
-            end;
-
-        until (GameState = GAME_STATE_OVER);
-    
     until (false);
 
 end.

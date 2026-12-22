@@ -1,2 +1,28 @@
-TITLE_BITMAP_ADDRESS RCDATA '../assets/graphics/title_logo_bands_mode_e.bin'
-TITLE_FONT_ADDRESS RCDATA '../assets/fonts/Computer.fnt'
+; =============================================================================
+; BERZERK - Atari 8-bit
+;
+; File        : title.rc
+; Author      : Paul Manili (p_man_pa)
+; Compiler    : Mad Pascal
+; Platform    : Atari 8-bit / MOS 6502
+;
+; Description:
+;     Packed ANTIC Mode C logo and title menu font.
+;
+; Dependencies:
+;     Included by bz_title.pas using the $R compiler directive.
+;     Resource addresses are defined in bz_const.inc.
+;
+; Notes:
+;     title_show() copies both resources from RAM beneath the OS ROM.
+;     Mode 6 uses the first 64 characters of the original font.
+; =============================================================================
+
+; 160 x 64 pixels, 20 bytes per row. Each nonzero pixel in the original
+; title_logo_bands_mode_e.bin becomes a set bit, leftmost pixel first.
+; The display interrupt supplies the colors. The menu starts at $A650.
+TITLE_BITMAP_ADDRESS RCDATA '../assets/graphics/title_logo_mode_c.bin'
+
+; EightBit Atari-Square2.ttf at 8 pixels, arranged in Atari screen order.
+; Keep all 128 glyphs at $C600-$C9FF. Copy the first 512 bytes to $9400.
+TITLE_FONT_ADDRESS RCDATA '../assets/fonts/AtariSquare2.fnt'

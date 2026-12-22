@@ -1,15 +1,41 @@
+{==============================================================================
+    BERZERK - Atari 8-bit
+
+    File        : bz_pmg.pas
+    Author      : Paul Manili (p_man_pa)
+    Compiler    : Mad Pascal
+    Platform    : Atari 8-bit / MOS 6502
+
+    Description:
+        Initialize player/missile graphics (PMG) for gameplay.
+
+    Responsibilities:
+        - Select the PMG memory base and single-line resolution.
+        - Clear sprite memory and move all hardware sprites off screen.
+        - Reset the four player color shadows to black.
+
+    Dependencies:
+        atari, b_pmg, bz_globals
+
+    Hardware allocation:
+        P0      Player character
+        P1-P3   Robot shots and Evil Otto, who can claim one free slot
+        M0-M1   Robot shots
+        M2-M3   Player shots
+==============================================================================}
+
 unit bz_pmg;
 
 interface
 
 uses
-  atari,
-  b_pmg,
-  bz_globals;
+    atari,
+    b_pmg,
+    bz_globals;
 
-// ============================================================
-// PUBLIC PROCEDURES AND FUNCTIONS
-// ============================================================
+// ============================================================================
+// PUBLIC PMG API
+// ============================================================================
 
 procedure init_pmg;
 
@@ -18,50 +44,24 @@ implementation
 {------------------------------------------------------------------------------
     init_pmg
 
-    Initializes the Atari Player/Missile Graphics (PMG) hardware.
-
-    Configuration:
-      - Enables single-line PMG resolution.
-      - Sets the PMG memory base address.
-      - Clears all player and missile graphics data.
-      - Moves all players and missiles off-screen.
-      - Initializes all player colors to black.
-      - Initializes default playfield colors.
-
-    PMG Allocation:
-      P0    : Player character
-      P1-P3 : Robot projectiles
-      M0-M1 : Robot projectiles
-      M2-M3 : Player projectiles
-
-    Called once during game initialization.
+    Called by game_init at startup and after leaving the title screen.
+    Configure PMG before clearing memory so PMG_Clear uses the selected
+    base address and the buffer size for single-line resolution.
 ------------------------------------------------------------------------------}
-
 procedure init_pmg;
+var
+    i : byte;
 begin
-    // Initialize PMG hardware using single-line resolution
     PMG_Init(Hi(PMG_BASE_ADDRESS), PMG_sdmctl_default or PMG_sdmctl_oneline);
-    
-    // Clear all player and missile graphics memory
     PMG_Clear;
 
-    // Hide all players by moving them off-screen
-    PMG_hpos[0] := 0;
-    PMG_hpos[1] := 0;
-    PMG_hpos[2] := 0;
-    PMG_hpos[3] := 0;
-    
-    // Hide all missiles by moving them off-screen
-    PMG_hposm[0] := 0;
-    PMG_hposm[1] := 0;
-    PMG_hposm[2] := 0;
-    PMG_hposm[3] := 0;
-
-    // Initialize all player colors to black
-    PMG_pcolr_S[0] := 0;
-    PMG_pcolr_S[1] := 0;
-    PMG_pcolr_S[2] := 0;
-    PMG_pcolr_S[3] := 0;
+    // Clearing sprite memory leaves positions and color shadows unchanged.
+    for i := 0 to 3 do
+    begin
+        PMG_hpos[i]    := 0;
+        PMG_hposm[i]   := 0;
+        PMG_pcolr_S[i] := 0;
+    end;
 end;
 
 end.

@@ -1,10 +1,26 @@
+{==============================================================================
+    BERZERK - Atari 8-bit
+
+    File        : bz_types.inc
+    Author      : Paul Manili (p_man_pa)
+    Compiler    : Mad Pascal
+    Platform    : Atari 8-bit / MOS 6502
+
+    Description:
+        Shared enumerations and actor records included in the type section
+        of bz_globals.pas. Robots and projectiles use parallel arrays there.
+
+    Notes:
+        Keep enumeration values in order. Movement and animation tables use
+        their numeric indices, and gameplay code compares state ranges.
+==============================================================================}
 
 // ============================================================================
 // COMMON TYPES
 // ============================================================================
 
-// Direction of movement or projectile travel.
-// Supports 8-way movement plus a stationary state.
+// Keep the eight directions aligned with DIR_X, DIR_Y and the sprite tables.
+// A centered joystick selects dirNone.
 TDirection = (
     dirUp,
     dirDown,
@@ -17,125 +33,108 @@ TDirection = (
     dirNone
 );
 
-// Main game state machine. 
-// Controls transitions between title, gameplay, and game-over screens.
+// The frame loop ends on maze exit or death. The round loop handles lives.
 TGameState = (
-    GAME_STATE_TITLE,
-    GAME_STATE_START,
-    GAME_STATE_START_ROUND,
     GAME_STATE_PLAYING,
-    GAME_STATE_ESCAPE,
-    GAME_STATE_WIN,
-    GAME_STATE_DEAD,
-    GAME_STATE_OVER
+    GAME_STATE_WIN,     // Award the escape bonus
+    GAME_STATE_DEAD     // Deduct a life
 );
 
-// Sound effect identifiers used by the audio subsystem.
+// Sound effects managed by bz_audio.
 TSoundType = (
     SND_NONE,
     SND_PLAYER_LASER,
     SND_PLAYER_DIE,
     SND_ROBOT_LASER,
-    SND_ROBOT_DIE
+    SND_ROBOT_DIE,
+    SND_EXTRA_LIFE
 );
 
-
 // ============================================================================
-// PROJECTILE TYPES
+// PROJECTILE SLOTS
 // ============================================================================
 
-// Identifies the occupant of a projectile slot.
+// The slot type determines which unit may update or draw its occupant.
 TProjectileType = (
-    ptNone,         // Slot is inactive and available for use
-    ptRobotBullet,  // Projectile was fired by a robot
-    ptPlayerBullet, // Projectile was fired by the player
-    ptOtto          // Slot is being used by Evil Otto
+    ptNone,         // Available for reuse
+    ptRobotBullet,  // Robot shot in slots 0-4
+    ptPlayerBullet, // Player shot in slots 5-6
+    ptOtto          // Otto holds one of slots 0-2 for hardware player P1-P3
 );
 
-// Stores the state and position of an individual projectile.
-TProjectile = record             
-    projectileType : TProjectileType;   // Identifies the type/owner category of the projectile
-    x, y           : byte;              // Current PMG position
-    oldY           : byte;              // Previous coordinates for erasing
-    direction      : TDirection;        // Travel direction
-    owner          : byte;              // Robot index that fired projectile
-    moveCount      : byte;              // Fractional movement accumulator
-end;
-
-
 // ============================================================================
-// SPRITE TYPES
+// SPRITE STATES AND ANIMATION
 // ============================================================================
 
-// Shared animation and lifecycle states for players and robots.
+// Robot movement considers states below psFiring. All living states precede
+// psExplodeStart. Preserve both boundaries when changing this enumeration.
 TSpriteState = (
-    psStanding,         // Stationary
-    psMoving,           // Moving
-    psFiring,           // Firing a projectile
-    psExplodeStart,     // Beginning explosion
-    psExploding,        // Explosion animation in progress
-    psDead              // Dead or inactive
+    psStanding,
+    psMoving,
+    psFiring,
+    psExplodeStart, // Initialize the explosion on the next drawing pass
+    psExploding,    // Advance the explosion animation
+    psDead          // Finish player death or queue the robot's final erase
 );
 
-// Robot animation direction. 
-// Used to select the appropriate robot sprite frames.
+// Indices into RobotAnimStart in bz_robot.pas.
 TRobotAnim = (
-    raStand,            // Standing animation
-    raLeft,             // Moving left
-    raRight,            // Moving right
-    raUp,               // Moving up
-    raDown              // Moving down
+    raStand,
+    raLeft,
+    raRight,
+    raUp,
+    raDown
 );
-
 
 // ============================================================================
 // PLAYER DATA
 // ============================================================================
 
 TPlayer = record
-
-    // Position and rendering coordinates
-    x, y        : byte;         // Current player position
-    OldY        : byte;         // Previous player Y position
-
-    sx, sy      : byte;         // Secondary position coordinates
-    oldSX, OldSY: byte;         // Previous secondary coordinates
-
-    cx, cy      : byte;         // Center coordinates
-    oldCX, OldCY: byte;         // Previous center coordinates
+    // Coordinate systems
+    x, y        : byte;         // Hardware player P0 position in PMG coordinates
+    sx, sy      : byte;         // Sprite position relative to the playfield
+    cx, cy      : byte;         // Playfield center of the sprite for targeting and room lookup
 
     // Movement and animation
-    dir         : TDirection;   // Facing/movement direction
-    state       : TSpriteState; // Current animation/lifecycle state
-    frame       : byte;         // Current animation frame
-    frameCount  : byte;         // Animation timing counter
-    moveCountX  : byte;
-    moveCountY  : byte;
+    dir         : TDirection;   // Joystick direction for movement or firing
+    state       : TSpriteState; // Current action or stage of death
+    frame       : byte;         // Index within the current animation
+    frameCount  : byte;         // Updates since the last animation step
+    moveCountX  : byte;         // Horizontal movement carried toward the next pixel
+    moveCountY  : byte;         // Vertical movement carried toward the next pixel
 
-    // Gameplay state
-    room        : byte;         // Current maze cell
-    startRoom   : byte;         // Room player started in
-    deathTimer  : byte;         // Death animation timer
-
-    invincible  : boolean;      // Temporary collision immunity
-    score       : word;         // Total score
+    // Round and game state
+    room        : byte;         // Maze cell containing the player's center
+    startRoom   : byte;         // Entrance cell, updated on escape for the next maze
+    deathTimer  : byte;         // Countdown until the death animation ends
+    invincible  : boolean;      // Ignore otherwise fatal collisions
+    score       : cardinal;     // Points earned across rounds
+    levelOffset : word;         // Starting threshold until paid into the score
+    firstMaze   : boolean;      // Remains true across deaths until first escape
     lives       : byte;         // Remaining lives
-    bonus       : word;         // Bonus score
-    level       : byte;         // Current level
+    bonus       : word;         // Maze bonus awarded on escape
+    level       : byte;         // Current difficulty level
 end;
 
+// ============================================================================
+// EVIL OTTO DATA
+// ============================================================================
+
 TOtto = record
-    active       : boolean;
-    x, y         : byte;        // Position used to chase the player
-    oldX, oldY   : byte;        // Previous drawn position for erasing
+    active         : boolean;  // True once Otto claims a hardware player
+    x, y           : byte;     // PMG chase position before applying the bounce
+    oldY           : byte;     // Last drawn Y for erasure and collisions, 255 before first draw
 
-    spawnTimer   : word;        // Countdown until Otto appears
-    moveTimer    : byte;        // Countdown between movement updates
+    // Arrival and movement timing
+    spawnTimer     : word;     // Updates until the first spawn attempt
+    moveTimer      : byte;     // Updates remaining before the next bounce step
 
-    offsetY      : smallint;    // Bounce offset above chase position
-    velocityY    : smallint;    // Vertical bounce velocity
-    chaseStepDue : Boolean;     // Toggles each movement update so Otto chases every other update
+    // Negative offsets lift Otto above his chase position.
+    offsetY        : smallint; // Doubled when converting to PMG scanlines
+    velocityY      : smallint; // Change in offset per bounce step
+    chaseStepDue   : boolean;  // Alternate chase steps until no robots remain
 
-    frame        : byte;        // 0 = squash, 1 = bounce
-    projectileSlot : byte;      // 0–2 when allocated; 255 = none
+    frame          : byte;     // 0 for landing, 1 for airborne
+    projectileSlot : byte;     // Slots 0-2 map to P1-P3, 255 means unassigned
 end;

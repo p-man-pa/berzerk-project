@@ -1,3 +1,25 @@
+{==============================================================================
+    BERZERK - Atari 8-bit
+
+    File        : bz_maze.pas
+    Author      : Paul Manili (p_man_pa)
+    Compiler    : Mad Pascal
+    Platform    : Atari 8-bit / MOS 6502
+
+    Description:
+        Builds and draws a repeatable maze from its world coordinates.
+
+    Responsibilities:
+        - Draw the outer border, four exits and eight interior pillars.
+        - Choose one wall direction per pillar and record both sides.
+        - Map playfield coordinates to cells for the player and robots.
+
+    Dependencies:
+        atari, bz_globals
+
+    Arcade maze generator reference (Robotron 2084 Guidebook):
+    https://web.archive.org/web/20200129074858/http://www.robotron2084guidebook.com/home/games/berzerk/mazegenerator/code/
+==============================================================================}
 unit bz_maze;
 
 interface
@@ -12,9 +34,11 @@ const
   // MAZE COLORS
   // ============================================================
 
-  MAZE_COLOR        = $FF; // Interior wall color $FF (Color 3 - BLUE)
-  MAZE_PILLAR_COLOR = $FF; // Pillar color $FF (use $55 for testing)
-  MAZE_WALL_COLOR   = $FF; // Exterior color $FF (use $AA for testing)
+  // MazeDrawWall reads the low two bits. Use $55 and $AA to distinguish
+  // pillars and borders when checking wall alignment.
+  MAZE_COLOR        = $FF; // Interior walls
+  MAZE_PILLAR_COLOR = $FF; // Pillars
+  MAZE_WALL_COLOR   = $FF; // Outer border
   
   // ============================================================
   // MAZE DIMENSIONS
@@ -23,42 +47,33 @@ const
   MAZE_WALL_WIDTH   = 2;    // Width in pixels of vertical walls
   MAZE_WALL_HEIGHT  = 3;    // Height in pixels of horizontal walls
 
-  MAZE_ROOM_SIZE_X  = 5;    // 5 rooms across the X axis
-  MAZE_ROOM_SIZE_Y  = 3;    // 3 rows of rooms
+  // Each maze contains 15 cells. The ROOM constants describe this local grid.
+  MAZE_ROOM_SIZE_X  = 5;    // Columns
+  MAZE_ROOM_SIZE_Y  = 3;    // Rows
   
-  MAZE_ROOM_START_X = MAZE_WALL_WIDTH;  // Grid x origin 
-  MAZE_ROOM_START_Y = MAZE_WALL_HEIGHT; // Grid y origin
+  MAZE_ROOM_START_X = MAZE_WALL_WIDTH;  // First pixel inside the left border
+  MAZE_ROOM_START_Y = MAZE_WALL_HEIGHT; // First scanline below the top border
   
-  MAZE_ROOM_OFFSET_X = MAZE_WIDTH  div MAZE_ROOM_SIZE_X; // Width of each room
-  MAZE_ROOM_OFFSET_Y = MAZE_HEIGHT div MAZE_ROOM_SIZE_Y; // Height of each room
+  MAZE_ROOM_OFFSET_X = MAZE_WIDTH  div MAZE_ROOM_SIZE_X; // Pixels per column
+  MAZE_ROOM_OFFSET_Y = MAZE_HEIGHT div MAZE_ROOM_SIZE_Y; // Scanlines per row
 
   // ============================================================
   // WALL POSITIONS
   // ============================================================
 
-  MAZE_WALL_LEFT      = 1;        // used to specify where walls are located in the maze
+  // Combine these bits to record the blocked edges of a cell.
+  MAZE_WALL_LEFT      = 1;
   MAZE_WALL_RIGHT     = 2;
   MAZE_WALL_UP        = 4;
   MAZE_WALL_DOWN      = 8;
 
-
-  // Vertical interior wall positions
+  // First vertical wall position. Remaining walls are spaced
+  // MAZE_ROOM_OFFSET_X pixels apart.
   MAZE_VWALL_1_X = MAZE_ROOM_OFFSET_X - (MAZE_WALL_WIDTH div 2);
-  MAZE_VWALL_2_X = MAZE_ROOM_OFFSET_X * 2 - (MAZE_WALL_WIDTH div 2);
-  MAZE_VWALL_3_X = MAZE_ROOM_OFFSET_X * 3 - (MAZE_WALL_WIDTH div 2);
-  MAZE_VWALL_4_X = MAZE_ROOM_OFFSET_X * 4 - (MAZE_WALL_WIDTH div 2);
 
   // Horizontal interior wall positions
   MAZE_HWALL_1_Y = MAZE_ROOM_OFFSET_Y;
   MAZE_HWALL_2_Y = MAZE_ROOM_OFFSET_Y * 2;
-
-type
-
-  // ============================================================
-  // MAZE INTERIOR WALL DIRECTIONS
-  // ============================================================
-
-  TDirection = (dirNorth, dirSouth, dirEast, dirWest);
 
 var  
 
@@ -66,16 +81,15 @@ var
   // MAZE STATE
   // ============================================================
   
-  RoomSeed  : word = 0;           // Deterministic room generation seed
-  
-  MazeRoomX : byte = 0;           // Current room X coordinate
-  MazeRoomY : byte = 0;           // Current room Y coordinate
+  MazeRoomX : byte = 0;     // World X coordinate (seed low byte)
+  MazeRoomY : byte = 0;     // World Y coordinate (seed high byte)
   
   // ============================================================
   // MAZE COLLISION DATA
   // ============================================================
   
-  // 3x5 collision grid containing wall flags for each room
+  // MazeWalls[row, column] records all four outer edges as blocked, even
+  // where the screen border has exits. Interior walls mark both adjacent cells.
   MazeWalls : array[0..MAZE_ROOM_SIZE_Y-1, 0..MAZE_ROOM_SIZE_X-1] of byte; 
 
   // ============================================================
@@ -83,10 +97,7 @@ var
   // ============================================================
   
   procedure GenerateMaze;
-
-  function maze_get_room_wall(x, y: byte): byte;
-  function maze_get_room_index_player(x, y : byte) : byte;
-  function maze_get_room_index_robot(x, y : byte) : byte;
+  function maze_get_room_index(x, y: byte): byte;
 
 implementation
 
@@ -97,89 +108,60 @@ implementation
 // ============================================================================
 
 {------------------------------------------------------------------------------
-    MazeDrawHorizontal
+    MazeDrawWall
 
-    Draws a horizontal wall using pixel coordinates.
-
-    Parameters:
-      x      - Starting X coordinate in maze pixels
-      y      - Starting Y coordinate in maze scanlines
-      width  - Width of the wall in pixels
-      color  - ANTIC Mode E packed color ($00, $55, $AA, $FF)
-
-    Wall height is determined by MAZE_WALL_HEIGHT.
-
-    ANTIC Mode E stores 4 pixels per byte (2 bits per pixel).
+    Draw one wall segment or pillar in ANTIC Mode E. Supply the top-left
+    playfield position, width in pixels and height in scanlines. The caller
+    keeps the segment inside the playfield. Draw down one byte column at
+    a time so every scanline in that column shares the same edge mask.
 ------------------------------------------------------------------------------}
-procedure MazeDrawHorizontal(x, y, width: byte; color: byte);
+procedure MazeDrawWall(x, y, width, height, color: byte);
+const
+    // Select pixels from the left edge onward or through the right edge.
+    LEFT_MASK    : array[0..3] of byte = ($FF, $3F, $0F, $03);
+    RIGHT_MASK   : array[0..3] of byte = ($C0, $F0, $FC, $FF);
+    // Repeat each color across all four pixel positions.
+    PIXEL_COLORS : array[0..3] of byte = ($00, $55, $AA, $FF);
 var
-    px, py: byte;
-    byteIndex, shift: byte;
+    remaining, colorBits, byteIndex: byte;
+    firstByte, lastByte, leftBits, rightBits: byte;
     mask, pixelColor: byte;
     row_ptr: PByte;
+    startRow: word;
 begin
-    if width = 0 then Exit;
+    if (width = 0) or (height = 0) then Exit;
 
-    pixelColor := color and $03;
+    pixelColor := PIXEL_COLORS[color and $03];
 
-    for py := y to y + MAZE_WALL_HEIGHT - 1 do
+    // Use the inclusive last pixel to select the right edge mask.
+    firstByte := x shr 2;
+    leftBits := LEFT_MASK[x and 3];
+    lastByte := x + width - 1;
+    rightBits := RIGHT_MASK[lastByte and 3];
+    lastByte := lastByte shr 2;
+
+    startRow := ScreenRowAddresses[y];
+    mask := leftBits;
+    for byteIndex := firstByte to lastByte do
     begin
-        row_ptr := pointer(ScreenRowAddresses[py]);
+        // When both edges share a byte, only their overlap is painted.
+        if byteIndex = lastByte then mask := mask and rightBits;
+        colorBits := pixelColor and mask;
+        mask := not mask;
 
-        for px := x to x + width - 1 do
-        begin
-            byteIndex := px shr 2;
-            shift := (3 - (px and 3)) shl 1;
-            mask := $03 shl shift;
+        // Consecutive playfield scanlines are SCREEN_BYTES_X bytes apart.
+        row_ptr := pointer(startRow + byteIndex);
+        remaining := height;
+        repeat
+            row_ptr^ := (row_ptr^ and mask) or colorBits;
+            Inc(row_ptr, SCREEN_BYTES_X);
+            Dec(remaining);
+        until remaining = 0;
 
-            row_ptr[byteIndex] :=
-                (row_ptr[byteIndex] and not mask) or
-                (pixelColor shl shift);
-        end;
+        // Subsequent columns start with all four pixels selected.
+        mask := $FF;
     end;
 end;
-
-{------------------------------------------------------------------------------
-    MazeDrawVertical
-
-    Draws a vertical wall using pixel coordinates.
-
-    Parameters:
-      x      - Starting X coordinate in maze pixels
-      y      - Starting Y coordinate in maze scanlines
-      height - Height of the wall in scanlines
-      color  - ANTIC Mode E packed color ($00, $55, $AA, $FF)
-
-    Wall width is determined by MAZE_WALL_WIDTH.
-------------------------------------------------------------------------------}
-procedure MazeDrawVertical(x, y, height: byte; color: byte);
-var
-    px, py: byte;
-    byteIndex, shift: byte;
-    mask, pixelColor: byte;
-    row_ptr: PByte;
-begin
-    if height = 0 then Exit;
-
-    pixelColor := color and $03;
-
-    for py := y to y + height - 1 do
-    begin
-        row_ptr := pointer(ScreenRowAddresses[py]);
-
-        for px := x to x + MAZE_WALL_WIDTH - 1 do
-        begin
-            byteIndex := px shr 2;
-            shift := (3 - (px and 3)) shl 1;
-            mask := $03 shl shift;
-
-            row_ptr[byteIndex] :=
-                (row_ptr[byteIndex] and not mask) or
-                (pixelColor shl shift);
-        end;
-    end;
-end;
-
 
 // ============================================================================
 //
@@ -187,122 +169,27 @@ end;
 //
 // ============================================================================
 
-
 {------------------------------------------------------------------------------
-    maze_get_room_index_player
+    maze_get_room_index
 
-    Converts player PMG coordinates into a maze collision-cell index (0-14).
-
-    The maze consists of 3 rows and 5 columns, with each cell measuring
-    MazeRoomOffsetX pixels wide by MazeRoomOffsetY scanlines tall.
-
-    Grid Layout:
-          Col 0   Col 1   Col 2   Col 3   Col 4
-      Row 0   0       1       2       3       4
-      Row 1   5       6       7       8       9
-      Row 2  10      11      12      13      14
-
-    Returns:
-      Maze cell index (0-14).
+    Map a playfield point to a zero-based cell index. Cells run left to
+    right across each row (0-4, 5-9, 10-14). Callers supply the player or
+    robot center in playfield coordinates. This routine does no clipping.
 ------------------------------------------------------------------------------}
-function maze_get_room_index_player(x, y: byte): byte;
+function maze_get_room_index(x, y: byte): byte;
 var
-    screen_x, screen_y: byte;
-    row_offset: byte;
+    rowOffset: byte;
 begin
-    // Convert PMG coordinates to maze-relative coordinates
-    screen_x := x - PMG_X_ORIGIN;
-    screen_y := y - PMG_Y_ORIGIN;
-
-    // Determine the maze row (0, 5, or 10)
-    if screen_y < MAZE_ROOM_SIZE_Y then
-        row_offset := 0
-    else if screen_y < (MAZE_ROOM_SIZE_Y * 2) then
-        row_offset := 5
+    // Two comparisons select the row without dividing Y.
+    if y < MAZE_ROOM_OFFSET_Y then
+        rowOffset := 0
+    else if y < (MAZE_ROOM_OFFSET_Y * 2) then
+        rowOffset := MAZE_ROOM_SIZE_X
     else
-        row_offset := 10;
+        rowOffset := MAZE_ROOM_SIZE_X * 2;
 
-    // Determine column using division by 32 (bit shift)
-    Result := row_offset + (screen_x shr 5);
+    Result := rowOffset + (x div MAZE_ROOM_OFFSET_X);
 end;
-
-
-{------------------------------------------------------------------------------
-    maze_get_room_index_robot
-
-    Converts robot maze-relative coordinates into a collision-cell index
-    within the 3-row x 5-column maze grid.
-
-    Each cell measures MazeRoomOffsetX pixels wide by MazeRoomOffsetY scanlines 
-    tall.
-
-    Grid Layout:
-          Col 0   Col 1   Col 2   Col 3   Col 4
-      Row 0   0       1       2       3       4
-      Row 1   5       6       7       8       9
-      Row 2  10      11      12      13      14
-
-    Parameters:
-      x, y : Robot coordinates relative to the maze origin.
-
-    Returns:
-      Maze collision-cell index (0-14).
-------------------------------------------------------------------------------}
-function maze_get_room_index_robot(x, y: byte): byte;
-var
-    row: byte;
-begin
-    // Determine maze row offset (0, 5, or 10)
-    if y < MAZE_ROOM_SIZE_Y then
-        row := 0
-    else if y < (MAZE_ROOM_SIZE_Y * 2) then
-        row := MAZE_ROOM_SIZE_X
-    else
-        row := MAZE_ROOM_SIZE_X * 2;
-
-    // Determine column and return the maze cell index
-    Result := row + (x shr 5);
-end;
-
-{------------------------------------------------------------------------------
-    maze_get_room_wall
-
-    Returns the wall flags for the maze cell containing the specified
-    pixel coordinates.
-
-    The maze consists of 3 rows and 5 columns, with each cell measuring
-    MazeRoomOffsetX pixels wide by MazeRoomOffsetY scanlines tall.
-
-    Maze Origin:
-      X = MazeRoomStartX (3)
-      Y = MazeRoomStartY (3)
-
-    Wall Flags:
-      MAZE_WALL_LEFT  = 1
-      MAZE_WALL_RIGHT = 2
-      MAZE_WALL_UP    = 4
-      MAZE_WALL_DOWN  = 8
-
-    Parameters:
-      x, y : Pixel coordinates relative to the maze screen.
-
-    Returns:
-      Bitmask containing the walls surrounding the specified maze cell.
-------------------------------------------------------------------------------}
-function maze_get_room_wall(x, y: byte): byte;
-var
-  row, col: Byte;
-begin
-    if y < (MAZE_ROOM_START_Y + MAZE_ROOM_SIZE_Y) then
-        row := 0
-    else if y < (MAZE_ROOM_START_Y + MAZE_ROOM_SIZE_Y * 2) then
-        row := 1
-    else
-        row := 2;
-  col := byte(x - MAZE_ROOM_START_X) shr 5;
-  Result := MazeWalls[row, col]; 
-end;
-
 
 // ============================================================================
 //
@@ -313,400 +200,185 @@ end;
 {------------------------------------------------------------------------------
     DrawHorizontalBars
 
-    Draws the top and bottom horizontal maze walls with centered openings.
-
-    Wall dimensions and positions are calculated from:
-      MAZE_W
-      MAZE_H
-      MAZE_WALL_WIDTH
-      MAZE_WALL_HEIGHT
-
-    The opening is one maze-cell wide, centered horizontally.
-
-    Uses MazeDrawHorizontal to draw the wall segments.
+    Draw the top or bottom border at Y. Inset the exit by half a wall
+    width on each side of the center column.
 ------------------------------------------------------------------------------}
-procedure DrawHorizontalBars;
-var
-    openingX     : byte;
-    openingWidth : byte;
-    rightX       : byte;
+procedure DrawHorizontalBars(y: byte);
+const
+    OPENING_X = (MAZE_ROOM_SIZE_X div 2) * MAZE_ROOM_OFFSET_X +
+                (MAZE_WALL_WIDTH div 2);
+    RIGHT_X   = OPENING_X + (MAZE_ROOM_OFFSET_X - MAZE_WALL_WIDTH);
 begin
-    // Calculate the centered opening
-    openingX := (MAZE_ROOM_SIZE_X div 2) * MAZE_ROOM_OFFSET_X + (MAZE_WALL_WIDTH div 2);
-    openingWidth := MAZE_ROOM_OFFSET_X - MAZE_WALL_WIDTH;
-
-    // Calculate the starting X coordinate of the right wall
-    rightX := openingX + openingWidth;
-
-    // ---------------------------------------------------------
-    // TOP WALL
-    // ---------------------------------------------------------
-
-    // Left section
-    MazeDrawHorizontal(
-        0,
-        0,
-        openingX,
-        MAZE_WALL_COLOR
-    );
-
-    // Right section
-    MazeDrawHorizontal(
-        rightX,
-        0,
-        MAZE_WIDTH - rightX,
-        MAZE_WALL_COLOR
-    );
-
-    // ---------------------------------------------------------
-    // BOTTOM WALL
-    // ---------------------------------------------------------
-
-    // Left section
-    MazeDrawHorizontal(
-        0,
-        MAZE_HEIGHT - MAZE_WALL_HEIGHT,
-        openingX,
-        MAZE_WALL_COLOR
-    );
-
-    // Right section
-    MazeDrawHorizontal(
-        rightX,
-        MAZE_HEIGHT - MAZE_WALL_HEIGHT,
-        MAZE_WIDTH - rightX,
-        MAZE_WALL_COLOR
-    );
+    MazeDrawWall(0, y, OPENING_X, MAZE_WALL_HEIGHT, MAZE_WALL_COLOR);
+    MazeDrawWall(RIGHT_X, y, MAZE_WIDTH - RIGHT_X,
+                 MAZE_WALL_HEIGHT, MAZE_WALL_COLOR);
 end;
 
 {------------------------------------------------------------------------------
     DrawVerticalSidebars
 
-    Draws the left and right exterior vertical maze walls, leaving
-    centered openings for moving between rooms.
-
-    Wall dimensions and positions are calculated from:
-      MAZE_W
-      MAZE_H
-      MAZE_WALL_WIDTH
-      MAZE_WALL_HEIGHT
-      MAZE_ROOM_OFFSET_Y
-
-    Uses MazeDrawVertical to draw the wall segments.
+    Draw the left or right border at X. Stop short of the corners already
+    covered by the horizontal borders and leave the middle row open.
 ------------------------------------------------------------------------------}
-procedure DrawVerticalSidebars;
-var
-    openingY      : byte;
-    openingHeight : byte;
-    bottomY       : byte;
+procedure DrawVerticalSidebars(x: byte);
+const
+    BOTTOM_Y = MAZE_ROOM_OFFSET_Y * 2;
 begin
-    // Calculate the centered vertical opening
-    openingY := MAZE_ROOM_OFFSET_Y + MAZE_WALL_HEIGHT;
-    openingHeight := MAZE_ROOM_OFFSET_Y - MAZE_WALL_HEIGHT;
-
-    // Calculate where the lower wall section begins
-    bottomY := openingY + openingHeight;
-
-    // ---------------------------------------------------------
-    // LEFT WALL
-    // ---------------------------------------------------------
-
-    // Upper section
-    MazeDrawVertical(
-        0,
-        MAZE_WALL_HEIGHT,
-        openingY - MAZE_WALL_HEIGHT,
-        MAZE_WALL_COLOR
-    );
-
-    // Lower section
-    MazeDrawVertical(
-        0,
-        bottomY,
-        MAZE_HEIGHT - MAZE_WALL_HEIGHT - bottomY,
-        MAZE_WALL_COLOR
-    );
-
-    // ---------------------------------------------------------
-    // RIGHT WALL
-    // ---------------------------------------------------------
-
-    // Upper section
-    MazeDrawVertical(
-        MAZE_WIDTH - MAZE_WALL_WIDTH,
-        MAZE_WALL_HEIGHT,
-        openingY - MAZE_WALL_HEIGHT,
-        MAZE_WALL_COLOR
-    );
-
-    // Lower section
-    MazeDrawVertical(
-        MAZE_WIDTH - MAZE_WALL_WIDTH,
-        bottomY,
-        MAZE_HEIGHT - MAZE_WALL_HEIGHT - bottomY,
-        MAZE_WALL_COLOR
-    );
+    MazeDrawWall(x, MAZE_WALL_HEIGHT, MAZE_WALL_WIDTH,
+                 MAZE_ROOM_OFFSET_Y, MAZE_WALL_COLOR);
+    MazeDrawWall(x, BOTTOM_Y, MAZE_WALL_WIDTH,
+                 MAZE_HEIGHT - MAZE_WALL_HEIGHT - BOTTOM_Y, MAZE_WALL_COLOR);
 end;
 
 {------------------------------------------------------------------------------
-    DrawPillars
+    DrawPillarAndWall
 
-    Draws the eight interior maze pillars arranged in two rows
-    and four columns.
-
-    Pillar positions are calculated from the maze room grid.
-
-    Each pillar measures:
-      MAZE_WALL_WIDTH  pixels wide
-      MAZE_WALL_HEIGHT scanlines tall
-
-    Uses MazeDrawVertical to draw each pillar.
+    Draw one pillar and extend its wall to the next pillar or maze border.
+    GenerateMaze supplies the same zero-based row and column used to set
+    the collision flags. The wall stops short of the pillar pixels so the
+    pillar can use a separate color.
 ------------------------------------------------------------------------------}
-procedure DrawPillars;
+procedure DrawPillarAndWall(row, col: byte; dir: TDirection);
+const
+    // Clear distance between neighboring pillars.
+    GAP_X = MAZE_ROOM_OFFSET_X - MAZE_WALL_WIDTH;
+    GAP_Y = MAZE_ROOM_OFFSET_Y - MAZE_WALL_HEIGHT;
 var
-    row, col : byte;
-    x, y     : byte;
+    x, y, wallWidth, wallHeight: byte;
 begin
-    // Draw two rows of four pillars
-    for row := 1 to MAZE_ROOM_SIZE_Y - 1 do
-    begin
-        // Calculate the pillar Y coordinate
-        y := row * MAZE_ROOM_OFFSET_Y;
-
-        for col := 1 to MAZE_ROOM_SIZE_X - 1 do
-        begin
-            // Calculate the pillar X coordinate
-            x := col * MAZE_ROOM_OFFSET_X - (MAZE_WALL_WIDTH div 2);
-
-            // Draw the pillar
-            MazeDrawVertical(
-                x,
-                y,
-                MAZE_WALL_HEIGHT,
-                MAZE_PILLAR_COLOR
-            );
-        end;
-    end;
-end;
-
-{------------------------------------------------------------------------------
-    DrawPathFromPillar
-
-    Draws a wall extending from one of the eight interior pillars
-    in the specified direction.
-
-    Pillars are arranged in two rows and four columns.
-
-    All coordinates are calculated using the configured maze
-    dimensions and wall thickness.
-
-    Directions:
-      North - Connect to the upper pillar or exterior wall
-      South - Connect to the lower pillar or exterior wall
-      East  - Connect to the next pillar or exterior wall
-      West  - Connect to the previous pillar or exterior wall
-
-    Uses MazeDrawHorizontal and MazeDrawVertical.
-------------------------------------------------------------------------------}
-procedure DrawPathFromPillar(pillarNum: byte; dir: TDirection);
-var
-    row, col : byte;
-    x, y     : word;
-    targetX  : word;
-    targetY  : word;
-begin
-    // Validate pillar number
-    if (pillarNum < 1) or (pillarNum > (MAZE_ROOM_SIZE_X - 1) * (MAZE_ROOM_SIZE_Y - 1)) then Exit;
-
-    // Convert pillar number to zero-based row and column
-    col := (pillarNum - 1) mod (MAZE_ROOM_SIZE_X - 1);
-    row := (pillarNum - 1) div (MAZE_ROOM_SIZE_X - 1);
-
-    // Calculate the pillar's upper-left pixel coordinate
+    // Center the pillar on the column boundary.
     x := (col + 1) * MAZE_ROOM_OFFSET_X - (MAZE_WALL_WIDTH div 2);
     y := (row + 1) * MAZE_ROOM_OFFSET_Y;
+    MazeDrawWall(x, y, MAZE_WALL_WIDTH, MAZE_WALL_HEIGHT, MAZE_PILLAR_COLOR);
 
+    // Extend one dimension and keep the other at the pillar thickness.
+    // At the outer edges, stop at the inside face of the border.
+    wallWidth := MAZE_WALL_WIDTH;
+    wallHeight := MAZE_WALL_HEIGHT;
     case dir of
 
-        // ---------------------------------------------------------
-        // NORTH - Connect to upper pillar or exterior wall
-        // ---------------------------------------------------------
-        dirNorth:
+        dirUp:
         begin
-            if row = 0 then
-                targetY := MAZE_WALL_HEIGHT
-            else
-                targetY := row * MAZE_ROOM_OFFSET_Y + MAZE_WALL_HEIGHT;
-
-            if y > targetY then
-                MazeDrawVertical(x, targetY, y - targetY, MAZE_COLOR);
+            wallHeight := GAP_Y;
+            Dec(y, GAP_Y);
         end;
 
-        // ---------------------------------------------------------
-        // SOUTH - Connect to lower pillar or exterior wall
-        // ---------------------------------------------------------
-        dirSouth:
+        dirDown:
         begin
+            Inc(y, MAZE_WALL_HEIGHT);
             if row = MAZE_ROOM_SIZE_Y - 2 then
-                targetY := MAZE_HEIGHT - MAZE_WALL_HEIGHT
+                wallHeight := MAZE_HEIGHT - MAZE_WALL_HEIGHT - y
             else
-                targetY := (row + 2) * MAZE_ROOM_OFFSET_Y;
-
-            if targetY > y + MAZE_WALL_HEIGHT then
-                MazeDrawVertical(
-                    x,
-                    y + MAZE_WALL_HEIGHT,
-                    targetY - (y + MAZE_WALL_HEIGHT),
-                    MAZE_COLOR
-                );
+                wallHeight := GAP_Y;
         end;
 
-        // ---------------------------------------------------------
-        // EAST - Connect to next pillar or exterior wall
-        // ---------------------------------------------------------
-        dirEast:
+        dirRight:
         begin
+            Inc(x, MAZE_WALL_WIDTH);
             if col = MAZE_ROOM_SIZE_X - 2 then
-                targetX := MAZE_WIDTH - MAZE_WALL_WIDTH
+                wallWidth := MAZE_WIDTH - MAZE_WALL_WIDTH - x
             else
-                targetX := (col + 2) * MAZE_ROOM_OFFSET_X -
-                           (MAZE_WALL_WIDTH div 2);
-
-            if targetX > x + MAZE_WALL_WIDTH then
-                MazeDrawHorizontal(
-                    x + MAZE_WALL_WIDTH,
-                    y,
-                    targetX - (x + MAZE_WALL_WIDTH),
-                    MAZE_COLOR
-                );
+                wallWidth := GAP_X;
         end;
 
-        // ---------------------------------------------------------
-        // WEST - Connect to previous pillar or exterior wall
-        // ---------------------------------------------------------
-        dirWest:
+        dirLeft:
         begin
             if col = 0 then
-                targetX := MAZE_WALL_WIDTH
+                wallWidth := x - MAZE_WALL_WIDTH
             else
-                targetX := col * MAZE_ROOM_OFFSET_X -
-                           (MAZE_WALL_WIDTH div 2) +
-                           MAZE_WALL_WIDTH;
-
-            if x > targetX then
-                MazeDrawHorizontal(
-                    targetX,
-                    y,
-                    x - targetX,
-                    MAZE_COLOR
-                );
+                wallWidth := GAP_X;
+            Dec(x, wallWidth);
         end;
-
     end;
+
+    MazeDrawWall(x, y, wallWidth, wallHeight, MAZE_COLOR);
 end;
 
 {------------------------------------------------------------------------------
     GenerateMaze
 
-    Generates the maze layout using a deterministic random seed derived from 
-    the current room coordinates.
-
-    Each room contains:
-      - Exterior walls with openings between adjacent rooms
-      - Eight interior pillars arranged in two rows
-      - One randomly directed wall extending from each pillar
-
-    The maze layout is stored in MazeWalls[][] for collision detection and 
-    drawn directly into screen memory.
-
-    The same room coordinates always produce the same maze layout.
+    Rebuild the playfield and MazeWalls for the current world coordinates.
+    Visit the top four pillars from left to right, then the bottom four.
+    The seed sequence and traversal order determine which direction each
+    wall extends, so returning to the same coordinates restores the layout.
 ------------------------------------------------------------------------------}
 procedure GenerateMaze;
 const
-    SEED_CONST = 12627; 
+    SEED_CONST = $3153; 
 var
+    RoomSeed    : word;
     pillarIndex : byte;
     rand_dir    : byte;
     col, row    : byte;
-    chosen_dir  : TDirection;
+    wallRow, wallCol : byte;
     SavedDMA    : byte;
 begin
 
-    // Disable ANTIC display DMA
+    // Disable both ANTIC DMA and its OS shadow while rebuilding the display.
     SavedDMA := sdmctl;
     dmactl    := $00;
     sdmctl    := $00;
 
-    // clear screen mem and maze wall array
+    // Clear the previous maze and its collision flags.
     FillChar(@screen_buffer, SizeOf(screen_buffer), 0);
     FillChar(MazeWalls, SizeOf(MazeWalls), 0);
 
-    // mark the exterior horizontal walls
+    // Mark the entire perimeter, including the four visible exits.
     for col := 0 to 4 do begin
-        MazeWalls[0, col] := MazeWalls[0, col] or MAZE_WALL_UP;
-        MazeWalls[2, col] := MazeWalls[2, col] or MAZE_WALL_DOWN;
+        MazeWalls[0, col] := MAZE_WALL_UP;
+        MazeWalls[2, col] := MAZE_WALL_DOWN;
     end;
     
-    // Mark the exterior vertical walls
+    // Preserve the horizontal flags at the four corners.
     for row := 0 to 2 do begin
         MazeWalls[row, 0] := MazeWalls[row, 0] or MAZE_WALL_LEFT;
         MazeWalls[row, 4] := MazeWalls[row, 4] or MAZE_WALL_RIGHT;
     end;
     
-    // Build the maze borders and 8 interior pillars
-    DrawHorizontalBars;
-    DrawVerticalSidebars;
-    DrawPillars;
+    // Only the drawn border leaves gaps for the player to exit.
+    DrawHorizontalBars(0);
+    DrawHorizontalBars(MAZE_HEIGHT - MAZE_WALL_HEIGHT);
+    DrawVerticalSidebars(0);
+    DrawVerticalSidebars(MAZE_WIDTH - MAZE_WALL_WIDTH);
 
-    // Initialize seed from room coordinates
+    // Pack the world coordinates into the starting seed.
     RoomSeed := (word(MazeRoomY) shl 8) or MazeRoomX;
 
-    // Advance once before generating the first pillar
+    // Advance once here and twice per pillar. The first direction uses step 3.
     RoomSeed := RoomSeed * 7 + SEED_CONST;
     
-    // Iterate sequentially through all 8 pillars 
-    for pillarIndex := 1 to 8 do
+    for pillarIndex := 0 to 7 do
     begin
-        // Apply the exact linear-congruential dual-step scrambling sequence
         RoomSeed := (RoomSeed * 7) + SEED_CONST;
         RoomSeed := (RoomSeed * 7) + SEED_CONST;
 
-        // Pull out bits 8 and 9 (bits 1 & 2 of the upper 8 bits): (seed >> 8) & 3
+        // Bits 8 and 9 select up (0), down (1), right (2) or left (3).
         rand_dir := (RoomSeed shr 8) and 3;
 
         // Calculate the pillar's position in the 2x4 grid
-        row := (pillarIndex - 1) shr 2;
-        col := (pillarIndex - 1) and 3;
+        row := pillarIndex shr 2;
+        col := pillarIndex and 3;
 
-        { 4. Map the extraction bits directly to your engine directions }
-        case rand_dir of
-            0:  begin
-                  chosen_dir := dirNorth;      
-                  MazeWalls[row, col]   := MazeWalls[row, col] or MAZE_WALL_RIGHT;
-                  MazeWalls[row, col+1] := MazeWalls[row, col+1] or MAZE_WALL_LEFT;
-                end;
-            1:  begin
-                  chosen_dir := dirSouth;
-                  MazeWalls[row+1, col]   := MazeWalls[row+1, col] or MAZE_WALL_RIGHT;
-                  MazeWalls[row+1, col+1] := MazeWalls[row+1, col+1] or MAZE_WALL_LEFT;
-                end;
-            2:  begin
-                  chosen_dir := dirEast;
-                  MazeWalls[row, col+1]   := MazeWalls[row, col+1] or MAZE_WALL_DOWN;
-                  MazeWalls[row+1, col+1] := MazeWalls[row+1, col+1] or MAZE_WALL_UP;
-                end;
-            3:  begin
-                  chosen_dir := dirWest;
-                  MazeWalls[row, col]   := MazeWalls[row, col] or MAZE_WALL_DOWN;
-                  MazeWalls[row+1, col] := MazeWalls[row+1, col] or MAZE_WALL_UP;
-                end;
+        // Vertical walls separate the cells to the left and right.
+        if rand_dir < 2 then
+        begin
+            wallRow := row + rand_dir;
+            MazeWalls[wallRow, col] := MazeWalls[wallRow, col] or MAZE_WALL_RIGHT;
+            MazeWalls[wallRow, col+1] := MazeWalls[wallRow, col+1] or MAZE_WALL_LEFT;
+        end
+        else
+        begin
+            // Horizontal walls separate the cells above and below.
+            wallCol := col;
+            if rand_dir = 2 then Inc(wallCol);
+            MazeWalls[row, wallCol] := MazeWalls[row, wallCol] or MAZE_WALL_DOWN;
+            MazeWalls[row+1, wallCol] := MazeWalls[row+1, wallCol] or MAZE_WALL_UP;
         end;
 
-        { 5. Blit the path directly onto your screen memory space }
-        DrawPathFromPillar(pillarIndex, chosen_dir);
+        DrawPillarAndWall(row, col, TDirection(rand_dir));
     end;
 
-    // Restore ANTIC display DMA
+    // Restore the saved DMA setting in ANTIC and its OS shadow.
     dmactl := SavedDMA; 
     sdmctl := SavedDMA; 
 
