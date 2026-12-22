@@ -7,7 +7,7 @@ Leave room for runtime stack use when budgeting new code or data.
 The title announcement is embedded in program code. Two gameplay speech
 resources are loaded beneath OS ROM and copied into the shared playback
 buffer before playback. See the [optimization tracker](optimization.md)
-for planned changes and candidate uses of the gaps.
+for deferred bugs.
 
 ## Release history
 
@@ -137,17 +137,7 @@ remain intact. The audio unit now suppresses ordinary effects during speech,
 queues extra lives, and releases the speech timer on round cleanup. Death
 takes priority over Otto's announcement and waits for speech completion.
 The simulated DEBUG build passed timing, priority and cleanup checks.
-Altirra verification is pending.
-
-## Next checks
-
-- [ ] Verify the relocated Got Intruder and Intruder Alert clips in Altirra
-  with the 64 KB machine configuration. Check PMG, maze colors, lasers,
-  speech completion, and transitions between gameplay and the title.
-- [ ] Investigate reading speech directly from RAM beneath ROM to reclaim
-  the 5 KB playback buffer when the current version is stable.
-- [ ] Measure stack use before committing the remaining program headroom.
-- [ ] Check all PMG clearing paths before reusing any part of the PMG block.
+Altirra testing subsequently confirmed speech playback, priority, completion and transitions.
 
 ## Updating this checkpoint
 

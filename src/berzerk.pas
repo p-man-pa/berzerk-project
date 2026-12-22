@@ -30,8 +30,6 @@ program Berzerk;
 {$DEFINE NOROMFONT}
 {$R speech.rc}
 
-{$librarypath 'C:\Users\pmani\OneDrive\Archive\GameDev\Atari-Dev\mp.1.7.8\blibs\'}
-
 uses
     atari,
     b_pmg,

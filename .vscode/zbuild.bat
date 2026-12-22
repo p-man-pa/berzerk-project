@@ -1,8 +1,11 @@
 @echo off
 @setlocal
 
-set "MP_DIR=C:\Users\pmani\OneDrive\Archive\GameDev\Atari-Dev\mp.1.7.8"
-set "ALTIRRA=C:\Users\pmani\OneDrive\Archive\GameDev\Altirra\Altirra64.exe"
+if not exist "%~dp0local.bat" (
+    echo Missing .vscode/local.bat. Copy local.example.bat to local.bat and set tool paths.
+    exit /b 1
+)
+call "%~dp0local.bat"
 
 set "PROJECT_DIR=%~dp0..\"
 set "SRC_ORG=1000"
@@ -46,6 +49,7 @@ echo.
 
 if "%PROFILE%"=="release" (
     "%MP_DIR%\mp.exe" "%SRC_FILE%" ^
+        -ipath:"%MP_DIR%\blibs" ^
         -target:a8 ^
         -code:%SRC_ORG% ^
         -cpu:6502 ^
@@ -53,6 +57,7 @@ if "%PROFILE%"=="release" (
         -define:RELEASE
 ) else (
     "%MP_DIR%\mp.exe" "%SRC_FILE%" ^
+        -ipath:"%MP_DIR%\blibs" ^
         -target:a8 ^
         -code:%SRC_ORG% ^
         -cpu:6502 ^

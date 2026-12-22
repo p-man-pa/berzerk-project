@@ -1,5 +1,7 @@
 # Berzerk for Atari 8-bit
 
+[About the Author](#about-the-author)
+
 Find a way out of each maze while dodging robot fire and staying clear of the walls. Destroy robots for points or head straight for an exit. Linger too long and Evil Otto joins the chase. Each exit leads to a new maze.
 
 The game targets Atari XL/XE machines with at least 64 KB RAM, with NTSC as the primary timing target. It uses Mad Pascal and inline 6502 assembly, an ANTIC Mode E playfield, an ANTIC Mode 4 HUD, hardware player/missile graphics, software-rendered robots, and POKEY sound and digitized speech.
@@ -39,7 +41,7 @@ The build runs on Windows. Visual Studio Code is optional. Its included tasks us
 
 1. Install **Mad Pascal 1.7.8** and **MADS**. The build expects `mp.exe`, `mads.exe`, and the `base\` directory under the same toolchain folder. Make sure Mad Pascal can find the `atari`, `joystick`, `b_pmg`, and `b_system` units.
 2. Install **Altirra** for running and debugging the Atari executable.
-3. Edit the two machine-specific paths at the top of [.vscode/zbuild.bat](.vscode/zbuild.bat). Update the Mad Pascal library path in [src/berzerk.pas](src/berzerk.pas) to match your installation. For example, a local installation might use the following paths.
+3. Copy [.vscode/local.example.bat](.vscode/local.example.bat) to `.vscode/local.bat` and edit the two tool paths to match your installation. The local file is ignored by Git. The build script uses the `blibs` directory under `MP_DIR` as the additional Pascal unit search path. For example:
 
 ```bat
 set "MP_DIR=C:\Atari\mp"
@@ -91,3 +93,17 @@ Open the repository root as a folder. Create the root `bin` folder if needed so 
 | [.vscode/zbuild.bat](.vscode/zbuild.bat) | Windows build and launch script |
 | `bin/` | Generated executable, assembly, compiler diagnostics and task logs (ignored by Git) |
 | `out/` | Isolated verification builds and experiments (ignored by Git) |
+
+## **About the Author**
+
+I'm Paul Manili, a longtime Atari enthusiast who began programming on Atari 8-bit computers in the 1980s. That early passion led me to earn a Bachelor of Science in Computer Science and pursue a career in software development.
+
+I spent several years developing software in Assembly and C before transitioning into web development and working with Microsoft's evolving development technologies. My career eventually shifted into technology leadership, serving as a CTO and later as VP of Engineering before retiring from the software industry at age 50.
+
+These days, I'm enjoying a slower pace of life and revisiting my Atari programming roots, rediscovering the excitement of developing software on the computers that started it all.
+
+I originally developed this Berzerk remake many years ago using C and Game Editor. I decided to revisit the project and port it to the Atari 8-bit using Mad Pascal as an opportunity to learn the language and further explore the capabilities of Atari hardware.
+
+Throughout development, I used AI as a programming assistant to help with code conversion, debugging, and optimization. I remained actively involved in writing, reviewing, modifying, testing, and refining the code, using AI as both a development resource and a learning tool.
+
+For me, this project is about more than recreating a classic arcade game. It's about reconnecting with the passion for programming that started my career more than four decades ago and, most importantly, having fun doing it again.
