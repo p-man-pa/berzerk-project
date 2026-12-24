@@ -94,6 +94,22 @@ Open the repository root as a folder. Create the root `bin` folder if needed so 
 | `bin/` | Generated executable, assembly, compiler diagnostics and task logs (ignored by Git) |
 | `out/` | Isolated verification builds and experiments (ignored by Git) |
 
+## License
+
+This is an unofficial fan remake of Berzerk for Atari 8-bit computers.
+The project is unaffiliated with Atari, which acquired Berzerk in 2023.
+Original source code by Paul Manili is licensed under the [MIT License](LICENSE.md).
+Third-party code, assets, and branding remain subject to their respective rights and terms.
+
+## Credits
+
+- Thanks to Boštjan Gorišek (Gury) for Mad Studio, which I used extensively throughout development. [Mad Studio](https://gury.atari8.info/pc_tools.php)
+- Thanks to Tomasz Biela (TeBe) for the compiler and assembler used to build the game. [Mad Pascal](https://tebe6502.github.io/mad-pascal-en-mkdocs/) · [Mad Assembler (MADS)](https://github.com/tebe6502/Mad-Assembler)
+- Thanks to Wojciech Bociański (bocianu) for the Mad Pascal blibs library used by the game. [blibs license notice](THIRD_PARTY_NOTICES.md#mad-pascal-blibs)
+- Thanks to Avery Lee (phaeron) for Altirra, which I used extensively to test and debug the game. [Altirra](https://www.virtualdub.org/altirra.html)
+- Thanks to Steve Boswell (ChoccyHobNob) for the EightBit Atari font collection. The title-screen font was converted from EightBit Atari-Square2 and is distributed under the SIL Open Font License 1.1. [EightBit Atari Fonts](https://github.com/ChoccyHobNob/EightBit-Atari-Fonts) · [Title font license](assets/fonts/AtariSquare2-OFL.txt)
+- I used the Robotron 2084 Guidebook as a reference for the arcade maze generator. [Maze generator reference](https://web.archive.org/web/20200129074858/http://www.robotron2084guidebook.com/home/games/berzerk/mazegenerator/code/)
+
 ## **About the Author**
 
 I'm Paul Manili, a longtime Atari enthusiast who began programming on Atari 8-bit computers in the 1980s. That early passion led me to earn a Bachelor of Science in Computer Science and pursue a career in software development.

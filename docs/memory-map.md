@@ -111,16 +111,15 @@ two unsigned 4-bit samples, high nibble first, at 3,995 Hz mono.
 |---|---:|
 | bzChicken.pcm4 | 789 |
 | bzChickenFight.pcm4 | 4,256 |
-| bzCoinDrop.pcm4 | 1,917 |
 | bzCoinsDetected.pcm4 | 3,771 |
 | bzGotIntruder.pcm4 | 4,975 |
 | bzIntruderAlert.pcm4 | 4,117 |
 | bzMustNotEscape.pcm4 | 3,943 |
-| **Total** | **23,768** |
+| **Total** | **21,851** |
 
-The three included clips account for 12,863 bytes. The four remaining
-clips total 10,905 bytes, which exceeds the theoretical free capacity
-by 6,061 bytes before stack use and fragmentation.
+The three clips included in the build account for 12,863 bytes. The three
+remaining clips total 8,988 bytes, which exceeds the theoretical free
+capacity by 4,144 bytes before stack use and fragmentation.
 
 The current asynchronous player reads ordinary RAM because its OS interrupt
 runs with ROM mapped in. `bz_speech.pas` stops previous playback and copies
