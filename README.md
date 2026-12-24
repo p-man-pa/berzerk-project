@@ -1,6 +1,16 @@
 # Berzerk for Atari 8-bit
 
-[About the Author](#about-the-author)
+## Table of contents
+
+- [Controls](#controls)
+- [Game features](#game-features)
+- [Development environment](#development-environment)
+- [Build and run](#build-and-run)
+  - [Visual Studio Code](#visual-studio-code)
+- [Project layout](#project-layout)
+- [License](#license)
+- [Credits](#credits)
+- [About the Author](#about-the-author)
 
 Find a way out of each maze while dodging robot fire and staying clear of the walls. Destroy robots for points or head straight for an exit. Linger too long and Evil Otto joins the chase. Each exit leads to a new maze.
 
@@ -11,6 +21,8 @@ The game targets Atari XL/XE machines with at least 64 KB RAM, with NTSC as the 
 | ![Berzerk title screen with level 1 selected](docs/screenshots/title.png) | ![Green player facing six yellow robots in a blue maze](docs/screenshots/gameplay.png) |
 
 ## Controls
+
+[Back to table of contents](#table-of-contents)
 
 Map a controller or keyboard to the first Atari joystick port in Altirra.
 
@@ -29,6 +41,8 @@ Release the trigger to move again. Pressing it with the stick centered does not 
 
 ## Game features
 
+[Back to table of contents](#table-of-contents)
+
 - Choose one of 14 starting levels. Clearing and escaping the first maze can earn a one-time starting-level bonus.
 - Begin with three lives. Crossing 5,000 and 10,000 points awards one extra life at each milestone, accompanied by five beeps.
 - Record the ten best completed games in the session's high score table. Qualifying players enter three initials, and the table displays score and final level. Scores reset when the game restarts.
@@ -36,6 +50,8 @@ Release the trigger to move again. Pressing it with the stick centered does not 
 - Digitized announcements accompany the title, Otto's arrival and player death. Speech takes priority over other POKEY effects. The death sequence waits for its announcement to finish.
 
 ## Development environment
+
+[Back to table of contents](#table-of-contents)
 
 The build runs on Windows. Visual Studio Code is optional. Its included tasks use Windows PowerShell.
 
@@ -49,6 +65,8 @@ set "ALTIRRA=C:\Atari\Altirra\Altirra64.exe"
 ```
 
 ## Build and run
+
+[Back to table of contents](#table-of-contents)
 
 Open PowerShell in the repository root. For a first build, run the debug profile.
 
@@ -68,6 +86,8 @@ Both profiles target Atari 8-bit (`-target:a8`, `-cpu:6502`) with a code origin 
 
 ### Visual Studio Code
 
+[Back to table of contents](#table-of-contents)
+
 Open the repository root as a folder. Create the root `bin` folder if needed so the tasks can write their logs. The executable and build logs are generated under `bin/`.
 
 | Build | Command | Log |
@@ -76,6 +96,8 @@ Open the repository root as a folder. Create the root `bin` folder if needed so 
 | Release | Choose **Terminal > Run Task > Mad Pascal: Release / Run** | `bin/build-release.log` |
 
 ## Project layout
+
+[Back to table of contents](#table-of-contents)
 
 | Path | Contents |
 | --- | --- |
@@ -96,12 +118,16 @@ Open the repository root as a folder. Create the root `bin` folder if needed so 
 
 ## License
 
+[Back to table of contents](#table-of-contents)
+
 This is an unofficial fan remake of Berzerk for Atari 8-bit computers.
 The project is unaffiliated with Atari, which acquired Berzerk in 2023.
 Original source code by Paul Manili is licensed under the [MIT License](LICENSE.md).
 Third-party code, assets, and branding remain subject to their respective rights and terms.
 
 ## Credits
+
+[Back to table of contents](#table-of-contents)
 
 - Thanks to Boštjan Gorišek (Gury) for Mad Studio, which I used extensively throughout development. [Mad Studio](https://gury.atari8.info/pc_tools.php)
 - Thanks to Tomasz Biela (TeBe) for the compiler and assembler used to build the game. [Mad Pascal](https://tebe6502.github.io/mad-pascal-en-mkdocs/) · [Mad Assembler (MADS)](https://github.com/tebe6502/Mad-Assembler)
@@ -111,6 +137,8 @@ Third-party code, assets, and branding remain subject to their respective rights
 - I used the Robotron 2084 Guidebook as a reference for the arcade maze generator. [Maze generator reference](https://web.archive.org/web/20200129074858/http://www.robotron2084guidebook.com/home/games/berzerk/mazegenerator/code/)
 
 ## **About the Author**
+
+[Back to table of contents](#table-of-contents)
 
 I'm Paul Manili, a longtime Atari enthusiast who began programming on Atari 8-bit computers in the 1980s. That early passion led me to earn a Bachelor of Science in Computer Science and pursue a career in software development.
 
