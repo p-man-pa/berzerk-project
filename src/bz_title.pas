@@ -332,7 +332,15 @@ begin
         else idle := 0;
         pressed := previous and (not current);
         previous := current;
+
+        // Treat title controls as activity for the Atari OS.
+        if (pressed and (START_MASK or OPTION_MASK or FIRE_MASK)) <> 0 then
+            atract := 0;
+
+        // Break out of the loop if START or FIRE is pressed, indicating the player wants to proceed.
         if (pressed and (START_MASK or FIRE_MASK)) <> 0 then Break;
+
+        // Handle OPTION press separately to cycle through game start levels.
         if (pressed and OPTION_MASK) <> 0 then
         begin
             if GameStartLevel >= ROBOT_TYPE_COUNT then
@@ -363,7 +371,7 @@ begin
                 eyeFrame := 0;
         end;
     until false;
-
+    
     audio_stop_sound;
     // Leave DMA off while game_init rebuilds the gameplay display list.
     NMIEN := $40;
